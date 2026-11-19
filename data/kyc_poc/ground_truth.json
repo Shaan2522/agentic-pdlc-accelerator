@@ -1,0 +1,159 @@
+{
+  "_meta": {
+    "dataset": "kyc_poc",
+    "version": 1,
+    "frozen": "2026-11-19",
+    "notes": [
+      "Manually authored ground truth. Do not regenerate from system output.",
+      "Document paths are relative to data/kyc_poc/. Line numbers are 1-based and inclusive.",
+      "Untagged requirements are matched by overlapping source line span; expected_id is the pointer-derived ID (ids.derived_requirement_id).",
+      "Sections for links, tests, impact and approvals are added in later build steps."
+    ]
+  },
+  "source_document": "brd/KYC_BRD_v1.md",
+  "requirements": [
+    {
+      "id": "REQ-010",
+      "section": "4.1 Access Control",
+      "line_start": 34,
+      "line_end": 35,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "The customer must be authenticated with an active online-banking session before the upload page is shown.",
+      "acceptance_criteria": [
+        {"id": "AC-010-01", "line": 39, "kind": "positive", "text": "An authenticated customer can open the upload page."},
+        {"id": "AC-010-02", "line": 40, "kind": "negative", "text": "An unauthenticated request to the upload endpoint returns HTTP 401."}
+      ]
+    },
+    {
+      "id": "REQ-011",
+      "section": "4.2 Document Category",
+      "line_start": 44,
+      "line_end": 45,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The customer shall select a document category, either Proof of Identity or Proof of Address, before uploading a file.",
+      "acceptance_criteria": [
+        {"id": "AC-011-01", "line": 49, "kind": "negative", "text": "An upload request without a document category is rejected with HTTP 400."}
+      ]
+    },
+    {
+      "id": "REQ-014",
+      "section": "4.3 Document Upload",
+      "line_start": 53,
+      "line_end": 54,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The customer shall upload KYC documents in PDF format with a maximum file size of 5 MB per file.",
+      "acceptance_criteria": [
+        {"id": "AC-014-01", "line": 58, "kind": "boundary", "text": "A valid PDF smaller than or equal to 5 MB is accepted."},
+        {"id": "AC-014-02", "line": 59, "kind": "negative", "text": "A PDF larger than 5 MB is rejected."},
+        {"id": "AC-014-03", "line": 60, "kind": "negative", "text": "A non-PDF document is rejected."},
+        {"id": "AC-014-04", "line": 61, "kind": "negative", "text": "A rejected upload returns a clear validation message stating the reason."}
+      ]
+    },
+    {
+      "id": "REQ-015",
+      "section": "4.4 Malware Scanning",
+      "line_start": 65,
+      "line_end": 66,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "Every uploaded document must be scanned for malware before it is written to document storage.",
+      "acceptance_criteria": [
+        {"id": "AC-015-01", "line": 70, "kind": "positive", "text": "A clean document is stored after a successful scan."},
+        {"id": "AC-015-02", "line": 71, "kind": "negative", "text": "An infected document is rejected and is never written to storage."}
+      ]
+    },
+    {
+      "id": "REQ-016",
+      "section": "4.5 Secure Storage",
+      "line_start": 75,
+      "line_end": 75,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "Stored KYC documents must be encrypted at rest using AES-256.",
+      "acceptance_criteria": [
+        {"id": "AC-016-01", "line": 79, "kind": "positive", "text": "Every stored document object has AES-256 server-side encryption enabled."}
+      ]
+    },
+    {
+      "id": "REQ-017",
+      "section": "4.6 Upload Performance",
+      "line_start": 83,
+      "line_end": 84,
+      "classification": "explicit",
+      "req_type": "non-functional",
+      "quote": "The system should upload documents quickly so that customers do not abandon the journey.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": "REQ-018",
+      "section": "4.7 Notification",
+      "line_start": 88,
+      "line_end": 89,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The customer shall receive an email notification confirming receipt of each successfully uploaded document within 5 minutes.",
+      "acceptance_criteria": [
+        {"id": "AC-018-01", "line": 93, "kind": "positive", "text": "A confirmation email is queued for every successful upload."},
+        {"id": "AC-018-02", "line": 94, "kind": "boundary", "text": "The confirmation email is sent within 5 minutes of the upload completing."}
+      ]
+    },
+    {
+      "id": "REQ-019",
+      "section": "4.8 Audit Trail",
+      "line_start": 98,
+      "line_end": 99,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The system shall record an audit event for every upload attempt, including the customer reference, timestamp, file hash and validation outcome.",
+      "acceptance_criteria": [
+        {"id": "AC-019-01", "line": 103, "kind": "positive", "text": "Each accepted or rejected upload attempt produces exactly one audit event."}
+      ]
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-b30503c8",
+      "section": "4.9 Data Retention",
+      "line_start": 107,
+      "line_end": 108,
+      "classification": "explicit",
+      "req_type": "compliance",
+      "quote": "Uploaded KYC documents must be retained for seven years after account closure and then securely deleted.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-7fc83c5d",
+      "section": "4.10 Accessibility",
+      "line_start": 112,
+      "line_end": 112,
+      "classification": "explicit",
+      "req_type": "non-functional",
+      "quote": "The upload page must be fully operable using only a keyboard.",
+      "acceptance_criteria": []
+    }
+  ],
+  "non_requirements": [
+    {
+      "line": 17,
+      "quote": "Regulators may revise document thresholds in future",
+      "reason": "Background statement about regulators, not a system obligation. Extracting it counts as a false positive."
+    }
+  ],
+  "quality_issues": [
+    {
+      "requirement": "REQ-017",
+      "issues": ["vague-term", "missing-threshold", "no-acceptance-criteria"],
+      "note": "'quickly' is not measurable; no threshold or failure condition."
+    },
+    {
+      "requirement": "REQ-019",
+      "issues": ["multiple-behaviours"],
+      "optional": true,
+      "note": "Records four data items in one statement; acceptable but flagged as non-atomic is reasonable (advisory)."
+    }
+  ],
+  "requirements_without_source_acs": ["REQ-017", "REQ-X-b30503c8", "REQ-X-7fc83c5d"]
+}
