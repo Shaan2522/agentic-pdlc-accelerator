@@ -41,4 +41,5 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 
 ## Workflow rules
 - **Run pytest before every commit.** Commit only when it is green.
+- **After every step, also verify the real app works end-to-end**: run the CLI (`hve-assurance demo`) and, once they exist, the UI and eval script. Inspect the outputs, not only the exit code. Report anything that broke.
 - Implement one build step at a time. Commit as `step N: <name>`. Stop for user confirmation between steps.

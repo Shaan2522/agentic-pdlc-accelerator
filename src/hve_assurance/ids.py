@@ -28,6 +28,16 @@ def derived_requirement_id(document: str, section: str | None, line_start: int |
     return f"REQ-X-{_h8(pointer_key(document, section, line_start, line_end))}"
 
 
+def ai_proposed_requirement_id(document: str, section: str | None, statement: str) -> str:
+    """AI-proposed items have no line span; key on doc + section + normalized statement instead."""
+    norm = re.sub(r"\s+", " ", statement).strip().casefold()
+    return f"REQ-X-{_h8(document.replace(chr(92), '/'), section or '', 'ai', norm)}"
+
+
+def finding_id(prefix: str, *parts: object) -> str:
+    return f"{prefix}-{_h8(*parts)}"
+
+
 def generated_ac_id(requirement_id: str, discriminator: str) -> str:
     """Generated acceptance criterion ID: stable for the same requirement + discriminator text/pointer."""
     return f"AC-{requirement_id}-G{_h8(requirement_id, discriminator)}"

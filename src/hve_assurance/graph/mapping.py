@@ -1,0 +1,99 @@
+"""Mapping canonical models <-> graph nodes/edges (spec Feature 7 ontology).
+
+Node labels: Source, Requirement, AcceptanceCriterion, Decision, HVETask, PlanStep, CodeArtifact,
+TestCase, TestExecution, ReviewFinding, Approval, ChangeRequest.
+
+Requirement and AcceptanceCriterion nodes are versioned (``REQ-014@v1``, ``AC-014-01@v1``) so a
+change never overwrites history. ``is_current`` marks the latest version.
+"""
+
+from __future__ import annotations
+
+from hve_assurance.graph.store import GraphStore
+from hve_assurance.ingest.brd_parser import BRDDocument
+from hve_assurance.models import LinkStatus, RequirementVersion, SourcePointer, TraceLink
+
+# relationship types
+SUPPORTS = "SUPPORTS"
+HAS_CRITERION = "HAS_CRITERION"
+ADDRESSED_BY = "ADDRESSED_BY"
+HAS_PLAN_STEP = "HAS_PLAN_STEP"
+MODIFIES = "MODIFIES"
+TOUCHES_FILE = "TOUCHES_FILE"
+IMPLEMENTS = "IMPLEMENTS"
+VERIFIES = "VERIFIES"
+TESTS = "TESTS"
+EXECUTES = "EXECUTES"
+CONCERNS = "CONCERNS"
+APPROVES = "APPROVES"
+REFERENCES = "REFERENCES"
+MOTIVATES = "MOTIVATES"
+CHANGES = "CHANGES"        # ChangeRequest -> Requirement version
+IMPACTS = "IMPACTS"
+
+
+def source_key(document: str) -> str:
+    return f"SRC:{document}"
+
+
+def ac_key(ac_id: str, version: int) -> str:
+    return f"{ac_id}@v{version}"
+
+
+def pointer_props(p: SourcePointer | None) -> dict:
+    if p is None:
+        return {}
+    return {"src_document": p.document, "src_section": p.section, "src_line_start": p.line_start,
+            "src_line_end": p.line_end, "src_quote": p.quote}
+
+
+def link_props(link: TraceLink) -> dict:
+    return {"link_source": link.link_source, "confidence": link.confidence, "evidence": link.evidence,
+            "status": link.status, "creator": link.creator, "created_at": link.created_at,
+            "verified_at": link.verified_at}
+
+
+def add_link(store: GraphStore, link: TraceLink) -> None:
+    store.upsert_edge(link.source_id, link.target_id, link.rel_type, link_props(link))
+
+
+def load_document(store: GraphStore, doc: BRDDocument) -> str:
+    key = source_key(doc.path)
+    store.upsert_node(key, "Source", {"document": doc.path, "content_hash": doc.content_hash})
+    return key
+
+
+def load_requirement(store: GraphStore, rv: RequirementVersion, is_current: bool = True) -> str:
+    store.upsert_node(rv.key, "Requirement", {
+        "requirement_id": rv.id, "version": rv.version, "statement": rv.statement, "req_type": rv.req_type,
+        "classification": rv.classification, "confidence": rv.confidence, "review_status": rv.review_status,
+        "content_hash": rv.content_hash, "is_current": is_current, "created_at": rv.created_at,
+        "change_request_id": rv.change_request_id, "project_id": rv.project_id, "warnings": rv.warnings,
+        **pointer_props(rv.source_pointer)})
+
+    p = rv.source_pointer
+    if p and p.line_start is not None:
+        skey = source_key(p.document)
+        if store.get_node(skey) is None:
+            store.upsert_node(skey, "Source", {"document": p.document})
+        add_link(store, TraceLink(source_id=skey, target_id=rv.key, rel_type=SUPPORTS, link_source="quote-match",
+                                  evidence=f"{p.document}:L{p.line_start}-{p.line_end}", status=LinkStatus.VERIFIED,
+                                  creator="extraction"))
+
+    for ac in rv.acceptance_criteria:
+        k = ac_key(ac.id, rv.version)
+        store.upsert_node(k, "AcceptanceCriterion", {
+            "criterion_id": ac.id, "requirement_id": rv.id, "requirement_version": rv.version, "text": ac.text,
+            "kind": ac.kind, "origin": ac.origin, "classification": ac.classification,
+            "review_status": ac.review_status, "is_current": is_current, **pointer_props(ac.source_pointer)})
+        add_link(store, TraceLink(
+            source_id=rv.key, target_id=k, rel_type=HAS_CRITERION,
+            link_source="source-structure" if ac.origin == "source" else "generated",
+            status=LinkStatus.VERIFIED if ac.origin == "source" else LinkStatus.PROPOSED,
+            confidence=1.0 if ac.origin == "source" else 0.5, creator="extraction"))
+    return rv.key
+
+
+def current_requirements(store: GraphStore) -> list[dict]:
+    reqs = [n for n in store.nodes("Requirement") if n.get("is_current")]
+    return sorted(reqs, key=lambda n: n["requirement_id"])
