@@ -1,0 +1,44 @@
+"""Environment-driven settings (read from the process environment and an optional .env file)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class Settings:
+    llm_provider: str = "offline"
+    azure_endpoint: str | None = None
+    azure_api_key: str | None = None
+    azure_deployment: str | None = None
+    azure_api_version: str = "2024-10-21"
+    graph_backend: str = "memory"
+    neo4j_uri: str | None = None
+    neo4j_user: str = "neo4j"
+    neo4j_password: str | None = None
+
+    @property
+    def azure_configured(self) -> bool:
+        return bool(self.azure_endpoint and self.azure_api_key and self.azure_deployment)
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    load_dotenv(env_file or REPO_ROOT / ".env", override=False)
+    e = os.environ.get
+    return Settings(
+        llm_provider=e("HVE_LLM_PROVIDER", "offline").lower(),
+        azure_endpoint=e("AZURE_OPENAI_ENDPOINT") or None,
+        azure_api_key=e("AZURE_OPENAI_API_KEY") or None,
+        azure_deployment=e("AZURE_OPENAI_DEPLOYMENT") or None,
+        azure_api_version=e("AZURE_OPENAI_API_VERSION", "2024-10-21"),
+        graph_backend=e("HVE_GRAPH_BACKEND", "memory").lower(),
+        neo4j_uri=e("NEO4J_URI") or None,
+        neo4j_user=e("NEO4J_USER", "neo4j"),
+        neo4j_password=e("NEO4J_PASSWORD") or None,
+    )

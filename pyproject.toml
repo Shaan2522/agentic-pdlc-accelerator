@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hve-assurance"
+version = "0.1.0"
+description = "AI-powered requirement traceability and change-impact intelligence for Microsoft HVE Core"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2.8",
+  "openai>=1.40",
+  "neo4j>=5.20",
+  "networkx>=3.3",
+  "streamlit>=1.38",
+  "pyarrow>=17",
+  "pyvis>=0.3.2",
+  "typer>=0.12",
+  "pyyaml>=6",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+hve-assurance = "hve_assurance.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["data", "build", ".git", ".venv", "out"]
+pythonpath = ["src"]
