@@ -1,0 +1,44 @@
+openapi: 3.0.3
+info:
+  title: KYC Document Upload API
+  version: 1.0.0
+paths:
+  /kyc/documents:
+    post:
+      summary: Upload a KYC document
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, category]
+              properties:
+                category:
+                  type: string
+                  enum: [proof_of_identity, proof_of_address]
+                file:
+                  type: string
+                  format: binary
+                  description: PDF document, maximum 10 MB.
+                  x-max-size: 10485760
+            encoding:
+              file:
+                contentType: application/pdf
+      responses:
+        "201":
+          description: Document accepted and stored.
+        "400":
+          description: Validation failed (category, type or size).
+        "401":
+          description: No active online-banking session.
+        "422":
+          description: Document failed the malware scan.
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: session

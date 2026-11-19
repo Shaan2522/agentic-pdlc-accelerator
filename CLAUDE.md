@@ -37,6 +37,16 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 - Environment: `.venv` (Python 3.14). Use `./.venv/Scripts/python -m pip install -e .[dev]`.
 - Tests: `./.venv/Scripts/python -m pytest`. Only `tests/` is collected. `data/` holds a deliberately failing sample test and is excluded.
 - Sample git repo: `python scripts/build_sample_repo.py` copies `data/kyc_poc/repo` to `build/kyc_poc_repo` (gitignored), runs `git init` there, and regenerates JUnit XML. Never create a `.git` inside `data/`.
+  - `--update-data-junit` copies the fresh `junit.xml` back into `data/kyc_poc/repo/test-results/`. Do this after changing the sample tests.
+  - The demo prefers `build/kyc_poc_repo`, which has git evidence, and falls back to `data/kyc_poc/repo`. Without git, file links stay at most `confirmed`.
+- The sample repo has **seeded defects** that must stay in place:
+  - the failing test `test_infected_document_never_stored`;
+  - the orphan test `test_filename_sanitized`;
+  - no tests for AC-018-01 and AC-018-02;
+  - the frontend accepts `.jpg`;
+  - OpenAPI declares 10 MB.
+
+  These are recorded in `ground_truth.json`.
 - Neo4j: `docker compose up -d neo4j` (bolt://localhost:7687, neo4j/hveassurance).
 
 ## Workflow rules

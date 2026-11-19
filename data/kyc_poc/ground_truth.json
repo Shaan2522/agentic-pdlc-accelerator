@@ -155,5 +155,68 @@
       "note": "Records four data items in one statement; acceptable but flagged as non-atomic is reasonable (advisory)."
     }
   ],
-  "requirements_without_source_acs": ["REQ-017", "REQ-X-b30503c8", "REQ-X-7fc83c5d"]
+  "requirements_without_source_acs": ["REQ-017", "REQ-X-b30503c8", "REQ-X-7fc83c5d"],
+  "repository": "repo",
+  "hve_tasks": {
+    "HVE-TASK-007": {
+      "slug": "kyc-upload-validation",
+      "artifacts": ["research", "plan", "changes", "review"],
+      "requirements": ["REQ-011", "REQ-014", "REQ-015", "REQ-016"],
+      "review_outcome": "Defects found",
+      "planned_not_changed": ["api/openapi.yaml"]
+    },
+    "HVE-TASK-008": {
+      "slug": "kyc-upload-access-audit",
+      "artifacts": ["plan", "changes", "review"],
+      "requirements": ["REQ-010", "REQ-019", "REQ-X-7fc83c5d"],
+      "requirements_without_id_in_plan": ["REQ-X-7fc83c5d"],
+      "review_outcome": "Conformant"
+    }
+  },
+  "review_findings": {
+    "HVE-TASK-007:RV-001": {"severity": "high", "requirements": ["REQ-015"]},
+    "HVE-TASK-007:RV-002": {"severity": "low", "requirements": ["REQ-014"]}
+  },
+  "tests": {
+    "tests/test_upload_validator.py::test_valid_pdf_accepted": {"criteria": ["AC-014-01"], "declared": true},
+    "tests/test_upload_validator.py::test_pdf_at_exact_limit_accepted": {"criteria": ["AC-014-01"], "declared": false},
+    "tests/test_upload_validator.py::test_oversized_pdf_rejected": {"criteria": ["AC-014-02"], "declared": false},
+    "tests/test_upload_validator.py::test_non_pdf_rejected": {"criteria": ["AC-014-03"], "declared": true},
+    "tests/test_upload_validator.py::test_rejection_message_states_reason": {"criteria": ["AC-014-04"], "declared": false},
+    "tests/test_upload_validator.py::test_filename_sanitized": {"criteria": [], "declared": false},
+    "tests/test_api.py::test_authenticated_customer_can_open_upload_page": {"criteria": ["AC-010-01"], "declared": false},
+    "tests/test_api.py::test_unauthenticated_upload_returns_401": {"criteria": ["AC-010-02"], "declared": true},
+    "tests/test_api.py::test_missing_category_rejected_with_400": {"criteria": ["AC-011-01"], "declared": true},
+    "tests/test_api.py::test_each_upload_attempt_audited_once": {"criteria": ["AC-019-01"], "declared": false},
+    "tests/test_scanner_storage.py::test_clean_document_stored_after_scan": {"criteria": ["AC-015-01"], "declared": true},
+    "tests/test_scanner_storage.py::test_infected_document_never_stored": {"criteria": ["AC-015-02"], "declared": true},
+    "tests/test_scanner_storage.py::test_stored_object_encrypted_aes256": {"criteria": ["AC-016-01"], "declared": true}
+  },
+  "failing_tests": ["tests/test_scanner_storage.py::test_infected_document_never_stored"],
+  "orphan_tests": ["tests/test_upload_validator.py::test_filename_sanitized"],
+  "missing_tests": ["AC-018-01", "AC-018-02"],
+  "missing_tests_note": "Source criteria with no test. Generated (ai-proposed) criteria are excluded until a human approves them.",
+  "inconsistencies": [
+    {
+      "id": "INC-1",
+      "kind": "file-type",
+      "requirement": "REQ-014",
+      "artifact": "frontend/upload_form.js",
+      "detail": "ACCEPTED_TYPES = '.pdf,.jpg' allows JPG; REQ-014 v1 and server config allow PDF only."
+    },
+    {
+      "id": "INC-2",
+      "kind": "file-size",
+      "requirement": "REQ-014",
+      "artifact": "api/openapi.yaml",
+      "detail": "x-max-size 10485760 (10 MB) and description '10 MB'; REQ-014 v1 and server config say 5 MB."
+    }
+  ],
+  "unit_ambiguities": [
+    {
+      "artifact": "frontend/upload_form.js",
+      "detail": "MAX_FILE_SIZE = 5000000 is a decimal 5 MB; BRD glossary defines MB as 1,048,576 bytes.",
+      "optional": true
+    }
+  ]
 }

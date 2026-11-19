@@ -33,6 +33,7 @@ def demo(
     out: Path = typer.Option(DEFAULT_OUT, help="Output directory."),
     llm: str = typer.Option(None, help="LLM provider: offline | azure (default from env)."),
     backend: str = typer.Option(None, help="Graph backend: memory | neo4j (default from env)."),
+    repo: Path = typer.Option(None, help="Repository to ingest (default: build/<dataset>_repo, else <dataset>/repo)."),
 ) -> None:
     """Run the end-to-end assurance scenario and write the RTM and reports."""
     from hve_assurance.ai.llm import get_provider
@@ -46,12 +47,22 @@ def demo(
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     try:
-        run = run_demo(dataset, out, provider, store)
+        run = run_demo(dataset, out, provider, store, repo=repo)
     finally:
         store.close()
 
     reqs = run.extraction.requirements
     typer.echo(f"Provider: {provider.name} | Graph: {store.backend}")
+    typer.echo(f"Repository: {run.repo} (git commits: {run.git_commits if run.git_commits is not None else 'none'})")
+    typer.echo(f"HVE tasks: {len(run.hve.tasks)} | plan steps: {len(run.hve.steps)} | "
+               f"review findings: {len(run.hve.review_findings)}")
+    failed = sum(1 for e in run.executions if e.outcome in ('failed', 'error'))
+    typer.echo(f"Code files: {len(run.scan.code)} | tests: {len(run.scan.tests)} | "
+               f"executions: {len(run.executions)} ({failed} failing)")
+    by_status: dict[str, int] = {}
+    for link in run.linking.links:
+        by_status[link.status.value] = by_status.get(link.status.value, 0) + 1
+    typer.echo(f"Trace links: {len(run.linking.links)} " + str(dict(sorted(by_status.items()))))
     typer.echo(f"Requirements extracted: {len(reqs)} "
                f"(with source passage: {sum(1 for r in reqs if r.source_pointer and r.source_pointer.line_start)})")
     typer.echo(f"Acceptance criteria: {sum(len(r.acceptance_criteria) for r in reqs)} "

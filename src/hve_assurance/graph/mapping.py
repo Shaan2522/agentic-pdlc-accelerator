@@ -94,6 +94,80 @@ def load_requirement(store: GraphStore, rv: RequirementVersion, is_current: bool
     return rv.key
 
 
+def task_key(task_id: str) -> str:
+    return f"TASK:{task_id}"
+
+
+def step_key(step_id: str) -> str:
+    return f"STEP:{step_id}"
+
+
+def code_key(path: str) -> str:
+    return f"CODE:{path}"
+
+
+def test_key(test_id: str) -> str:
+    return f"TEST:{test_id}"
+
+
+def review_key(finding_id: str) -> str:
+    return f"RF:{finding_id}"
+
+
+def load_task(store: GraphStore, t) -> str:  # t: HVETask
+    k = task_key(t.id)
+    store.upsert_node(k, "HVETask", {
+        "task_id": t.id, "title": t.title, "task_slug": t.task_slug, "task_date": t.task_date,
+        "requirement_ids": t.requirement_ids, "decisions": t.decisions, "assumptions": t.assumptions,
+        "planned_files": t.planned_files, "changed_files": t.changed_files, "tests_executed": t.tests_executed,
+        "review_outcome": t.review_outcome, "follow_ups": t.follow_ups, "content_hash": t.content_hash,
+        "artifact_paths": [f"{kind}={path}" for kind, path in sorted(t.artifact_paths.items())],
+        "source": t.source})
+    return k
+
+
+def load_step(store: GraphStore, s) -> str:  # s: PlanStep
+    k = step_key(s.id)
+    store.upsert_node(k, "PlanStep", {
+        "step_id": s.step_id, "task_id": s.task_id, "title": s.title, "requirement_ids": s.requirement_ids,
+        "requirement_text": s.requirement_text, "referenced_files": s.referenced_files,
+        "changed_files": s.changed_files, "goals": s.goals, "completed": s.completed, "source": s.source})
+    return k
+
+
+def load_code(store: GraphStore, c) -> str:  # c: CodeArtifact
+    k = code_key(c.path)
+    store.upsert_node(k, "CodeArtifact", {
+        "path": c.path, "language": c.language, "symbols": c.symbols,
+        "constants": [f"{name}={value}" for name, value in c.constants.items()], "content_hash": c.content_hash})
+    return k
+
+
+def load_test(store: GraphStore, t) -> str:  # t: TestCase
+    k = test_key(t.id)
+    store.upsert_node(k, "TestCase", {
+        "test_id": t.id, "name": t.name, "file": t.file, "classname": t.classname, "docstring": t.docstring,
+        "declared_criteria": t.declared_criteria, "assertions": t.assertions, "literals": t.literals,
+        "imported_files": t.imported_files, "content_hash": t.content_hash})
+    return k
+
+
+def load_execution(store: GraphStore, e) -> str:  # e: TestExecution
+    store.upsert_node(e.id, "TestExecution", {
+        "test_id": e.test_id, "outcome": e.outcome, "duration_s": e.duration_s, "message": e.message,
+        "report": e.report, "executed_at": e.executed_at, "content_hash": e.content_hash})
+    return e.id
+
+
+def load_review_finding(store: GraphStore, rf) -> str:  # rf: ReviewFinding
+    k = review_key(rf.id)
+    store.upsert_node(k, "ReviewFinding", {
+        "finding_id": rf.finding_id, "task_id": rf.task_id, "title": rf.title, "severity": rf.severity,
+        "requirement_ids": rf.requirement_ids, "step_ids": rf.step_ids, "resolved": rf.resolved,
+        "source": rf.source, **{f"detail_{i}": f"{key}: {val}" for i, (key, val) in enumerate(rf.details.items())}})
+    return k
+
+
 def current_requirements(store: GraphStore) -> list[dict]:
     reqs = [n for n in store.nodes("Requirement") if n.get("is_current")]
     return sorted(reqs, key=lambda n: n["requirement_id"])

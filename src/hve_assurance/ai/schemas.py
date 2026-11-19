@@ -41,3 +41,21 @@ class ExtractionOutput(BaseModel):
 
 class CriteriaOutput(BaseModel):
     criteria: list[CandidateCriterion] = Field(default_factory=list)
+
+
+class LinkText(BaseModel):
+    """An artifact offered for link recommendation: an ID plus the text describing it."""
+
+    id: str
+    text: str
+
+
+class CandidateLink(BaseModel):
+    source_id: str
+    target_id: str
+    score: float = Field(ge=0.0, le=1.0)
+    rationale: str
+
+
+class LinkOutput(BaseModel):
+    links: list[CandidateLink] = Field(default_factory=list)

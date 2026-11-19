@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from hve_assurance.ai.schemas import CandidateCriterion, ExtractionOutput
+from hve_assurance.ai.schemas import CandidateCriterion, CandidateLink, ExtractionOutput, LinkText
 from hve_assurance.config import Settings, load_settings
 from hve_assurance.ingest.brd_parser import BRDDocument
 
@@ -16,6 +16,12 @@ from hve_assurance.ingest.brd_parser import BRDDocument
 @runtime_checkable
 class LLMProvider(Protocol):
     name: str
+    link_source: str          # how its link proposals are labelled: "rule" (offline) or "semantic" (LLM)
+
+    def recommend_links(self, sources: list[LinkText], targets: list[LinkText],
+                        purpose: str) -> list[CandidateLink]:
+        """Propose at most one target per source. Proposals are never trusted as verified links."""
+        ...
 
     def extract_requirements(self, document: BRDDocument) -> ExtractionOutput:
         """Propose requirements (with source quotes) and their source acceptance criteria."""

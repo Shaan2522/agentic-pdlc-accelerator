@@ -180,7 +180,10 @@ class PlanStep(Artifact):
     task_id: str
     step_id: str                        # e.g. P01-T01
     requirement_ids: list[str] = Field(default_factory=list)
-    referenced_files: list[str] = Field(default_factory=list)
+    referenced_files: list[str] = Field(default_factory=list)   # planned (plan References:)
+    changed_files: list[str] = Field(default_factory=list)      # reported in the changes record
+    requirement_text: list[str] = Field(default_factory=list)   # Requirements: bullets without an ID
+    goals: list[str] = Field(default_factory=list)
     completed: bool = False
 
 
@@ -199,7 +202,10 @@ class TestCase(Artifact):
     file: str
     classname: str | None = None
     declared_criteria: list[str] = Field(default_factory=list)    # IDs found in docstring/marker
+    docstring: str | None = None
     assertions: list[str] = Field(default_factory=list)
+    imported_files: list[str] = Field(default_factory=list)      # repo files the test module imports
+    literals: list[str] = Field(default_factory=list)            # numeric / string literals in the body
 
 
 class TestExecution(Artifact):
@@ -210,6 +216,7 @@ class TestExecution(Artifact):
     duration_s: float | None = None
     message: str | None = None
     report: str | None = None
+    executed_at: str | None = None     # JUnit testsuite timestamp
 
 
 class ReviewFinding(Artifact):
@@ -218,6 +225,8 @@ class ReviewFinding(Artifact):
     finding_id: str
     severity: Severity = Severity.MEDIUM
     requirement_ids: list[str] = Field(default_factory=list)
+    step_ids: list[str] = Field(default_factory=list)
+    details: dict[str, str] = Field(default_factory=dict)
     resolved: bool = False
 
 

@@ -1,4 +1,8 @@
-"""End-to-end orchestration (spec §5): ingest -> extract -> graph -> RTM (-> later: link, change, impact, package)."""
+"""End-to-end orchestration (spec §5).
+
+ingest BRD -> extract -> ingest HVE artifacts, code, tests, JUnit, git -> link -> graph -> RTM
+(-> step 6: change, impact, package).
+"""
 
 from __future__ import annotations
 
@@ -7,23 +11,40 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from hve_assurance.ai.extraction import ExtractionResult, extract_requirements
+from hve_assurance.ai.linking import EvidenceBundle, LinkingResult, build_links
 from hve_assurance.ai.llm import LLMProvider
 from hve_assurance.assurance import rtm
+from hve_assurance.config import REPO_ROOT
 from hve_assurance.graph import mapping
 from hve_assurance.graph.store import GraphStore
+from hve_assurance.ids import finding_id
 from hve_assurance.ingest.brd_parser import BRDDocument, parse_brd
-from hve_assurance.models import Finding
+from hve_assurance.ingest.code_scanner import RepoScan, scan_repo
+from hve_assurance.ingest.git_parser import read_git_log
+from hve_assurance.ingest.hve_parser import HVEParseResult, parse_hve_artifacts
+from hve_assurance.ingest.junit_parser import parse_junit
+from hve_assurance.models import Finding, Severity, TestExecution
 
 
 @dataclass
 class AssuranceRun:
     dataset: Path
+    repo: Path | None = None
     documents: list[BRDDocument] = field(default_factory=list)
     extraction: ExtractionResult = field(default_factory=ExtractionResult)
+    hve: HVEParseResult = field(default_factory=HVEParseResult)
+    scan: RepoScan = field(default_factory=RepoScan)
+    executions: list[TestExecution] = field(default_factory=list)
+    git_commits: int | None = None
+    linking: LinkingResult = field(default_factory=LinkingResult)
     findings: list[Finding] = field(default_factory=list)
     rtm_rows: list[rtm.RTMRow] = field(default_factory=list)
     summaries: list[rtm.RequirementSummary] = field(default_factory=list)
     outputs: dict[str, Path] = field(default_factory=dict)
+
+
+def _note(kind: str, message: str, severity: Severity = Severity.LOW) -> Finding:
+    return Finding(finding_id=finding_id("PIPE", kind, message), kind=kind, message=message, severity=severity)
 
 
 def discover_brds(dataset: Path) -> list[Path]:
@@ -32,6 +53,17 @@ def discover_brds(dataset: Path) -> list[Path]:
     if not paths:
         raise FileNotFoundError(f"No BRD (*.md / *.txt) found in {brd_dir}")
     return paths
+
+
+def resolve_repo(dataset: Path, repo: Path | None = None) -> Path | None:
+    """Explicit repo > built sample repo (build/<dataset>_repo, has git history) > dataset/repo."""
+    if repo is not None:
+        return repo
+    built = REPO_ROOT / "build" / f"{dataset.name}_repo"
+    if built.exists():
+        return built
+    plain = dataset / "repo"
+    return plain if plain.exists() else None
 
 
 def ingest_and_extract(dataset: Path, provider: LLMProvider, store: GraphStore, project_id: str) -> AssuranceRun:
@@ -49,20 +81,70 @@ def ingest_and_extract(dataset: Path, provider: LLMProvider, store: GraphStore, 
     return run
 
 
+def ingest_repository(run: AssuranceRun, repo: Path | None, provider: LLMProvider, store: GraphStore,
+                      project_id: str) -> AssuranceRun:
+    run.repo = repo
+    if repo is None:
+        run.findings.append(_note("no-repository", "No repository found; implementation and test evidence skipped.",
+                                  Severity.MEDIUM))
+        return run
+
+    run.hve = parse_hve_artifacts(repo, project_id)
+    run.scan = scan_repo(repo, project_id)
+    run.findings += run.hve.findings
+    run.findings += [_note("scan-warning", w) for w in run.scan.warnings]
+
+    test_ids = [t.id for t in run.scan.tests]
+    reports = sorted((repo / "test-results").glob("*.xml")) if (repo / "test-results").exists() else []
+    if not reports:
+        run.findings.append(_note("no-test-results", "No JUnit XML found in test-results/; tests count as not run.",
+                                  Severity.MEDIUM))
+    for report in reports:
+        execs, unresolved = parse_junit(report, report.relative_to(repo).as_posix(), test_ids, project_id)
+        run.executions += execs
+        run.findings += [_note("unresolved-execution", f"{report.name}: {u} matches no scanned test") for u in unresolved]
+
+    commits = read_git_log(repo)
+    run.git_commits = None if commits is None else len(commits)
+    if commits is None:
+        run.findings.append(_note("no-git", f"{repo} is not a git repository; links are not git-verified. "
+                                            "Run scripts/build_sample_repo.py for git evidence."))
+
+    for t in run.hve.tasks:
+        mapping.load_task(store, t)
+    for s in run.hve.steps:
+        mapping.load_step(store, s)
+    for rf in run.hve.review_findings:
+        mapping.load_review_finding(store, rf)
+    for c in run.scan.code:
+        mapping.load_code(store, c)
+    for t in run.scan.tests:
+        mapping.load_test(store, t)
+    for e in run.executions:
+        mapping.load_execution(store, e)
+
+    bundle = EvidenceBundle(run.extraction.requirements, run.hve, run.scan, run.executions, commits)
+    run.linking = build_links(bundle, provider)
+    for link in run.linking.links:
+        mapping.add_link(store, link)
+    run.findings += run.linking.findings
+    return run
+
+
+def _dump(path: Path, items: list) -> Path:
+    path.write_text(json.dumps([i.model_dump(mode="json") for i in items], indent=2, ensure_ascii=False),
+                    encoding="utf-8")
+    return path
+
+
 def build_outputs(run: AssuranceRun, store: GraphStore, out_dir: Path) -> AssuranceRun:
     out_dir.mkdir(parents=True, exist_ok=True)
     run.rtm_rows, run.summaries = rtm.build_rtm(store, run.findings)
     run.outputs["rtm_csv"] = rtm.write_csv(run.rtm_rows, out_dir / "rtm.csv")
     run.outputs["rtm_md"] = rtm.write_markdown(run.rtm_rows, run.summaries, out_dir / "rtm.md")
-
-    req_path = out_dir / "requirements.json"
-    req_path.write_text(json.dumps([r.model_dump(mode="json") for r in run.extraction.requirements],
-                                   indent=2, ensure_ascii=False), encoding="utf-8")
-    run.outputs["requirements"] = req_path
-    find_path = out_dir / "findings.json"
-    find_path.write_text(json.dumps([f.model_dump(mode="json") for f in run.findings], indent=2,
-                                    ensure_ascii=False), encoding="utf-8")
-    run.outputs["findings"] = find_path
+    run.outputs["requirements"] = _dump(out_dir / "requirements.json", run.extraction.requirements)
+    run.outputs["links"] = _dump(out_dir / "links.json", run.linking.links)
+    run.outputs["findings"] = _dump(out_dir / "findings.json", run.findings)
     if hasattr(store, "save"):
         store.save(out_dir / "graph.json")
         run.outputs["graph"] = out_dir / "graph.json"
@@ -70,7 +152,8 @@ def build_outputs(run: AssuranceRun, store: GraphStore, out_dir: Path) -> Assura
 
 
 def run_demo(dataset: Path, out_dir: Path, provider: LLMProvider, store: GraphStore,
-             project_id: str = "KYC-POC") -> AssuranceRun:
+             project_id: str = "KYC-POC", repo: Path | None = None) -> AssuranceRun:
     store.clear()
     run = ingest_and_extract(dataset, provider, store, project_id)
+    ingest_repository(run, resolve_repo(dataset, repo), provider, store, project_id)
     return build_outputs(run, store, out_dir)

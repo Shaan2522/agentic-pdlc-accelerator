@@ -18,7 +18,15 @@ from __future__ import annotations
 
 import re
 
-from hve_assurance.ai.schemas import CandidateCriterion, CandidateRequirement, ExtractionOutput
+import math
+
+from hve_assurance.ai.schemas import (
+    CandidateCriterion,
+    CandidateLink,
+    CandidateRequirement,
+    ExtractionOutput,
+    LinkText,
+)
 from hve_assurance.ids import EXPLICIT_AC_ID, EXPLICIT_REQ_ID
 from hve_assurance.ingest.brd_parser import Block, BRDDocument
 
@@ -43,6 +51,36 @@ TYPE_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("non-functional", re.compile(r"\b(quick\w*|fast\w*|performance|latency|keyboard|accessib\w*|"
                                   r"usab\w*|availability|scalab\w*|responsive\w*)\b", re.I)),
 ]
+
+
+STOPWORDS = frozenset("""
+a an and are as at be by can each for from has have in into is it its of on only or so such than that the
+their them then there these this to was were when which while will with without within test tests verifies
+verify should shall must may using use used per every any all also not no
+""".split())
+# generic English near-synonyms, mapped onto one canonical token
+SYNONYMS = {"oversized": "larger", "exceed": "larger", "exceeds": "larger", "exceeding": "larger",
+            "bigger": "larger", "above": "larger", "exact": "equal", "exactly": "equal", "max": "maximum",
+            "limit": "maximum", "smaller": "less", "below": "less", "explain": "reason", "explains": "reason",
+            "stating": "reason", "states": "reason", "message": "message", "messages": "message"}
+LINK_MIN_SCORE = 0.3
+LINK_MIN_SHARED = 2
+RULE_CONFIDENCE_CAP = 0.9   # lexical overlap is never certain evidence
+
+
+def tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower().replace("_", " "))
+    out = set()
+    for w in words:
+        if w in STOPWORDS or (len(w) < 3 and not w.isdigit()):
+            continue
+        w = SYNONYMS.get(w, w)
+        for suffix in ("ing", "ed", "s"):
+            if len(w) > 4 + len(suffix) - 1 and w.endswith(suffix):
+                w = w[: -len(suffix)]
+                break
+        out.add(w)
+    return out
 
 
 def _clean(text: str) -> str:
@@ -74,6 +112,37 @@ def classify_kind(text: str) -> str:
 
 class OfflineProvider:
     name = "offline"
+    link_source = "rule"
+
+    # ------------------------------------------------------------------ link recommendation
+    def recommend_links(self, sources: list[LinkText], targets: list[LinkText], purpose: str) -> list[CandidateLink]:
+        """IDF-weighted token overlap; best target per source above a threshold."""
+        if not sources or not targets:
+            return []
+        target_tokens = {t.id: tokens(t.text) for t in targets}
+        n = len(targets)
+        df: dict[str, int] = {}
+        for toks in target_tokens.values():
+            for tok in toks:
+                df[tok] = df.get(tok, 0) + 1
+        idf = {tok: math.log((n + 1) / (c + 1)) + 1.0 for tok, c in df.items()}
+
+        out: list[CandidateLink] = []
+        for src in sources:
+            st = tokens(src.text)
+            best: tuple[float, str, list[str]] | None = None
+            for tgt in targets:
+                tt = target_tokens[tgt.id]
+                shared = sorted(st & tt)
+                if len(shared) < LINK_MIN_SHARED or not tt:
+                    continue
+                score = sum(idf[t] for t in shared) / sum(idf[t] for t in tt)
+                if best is None or score > best[0]:
+                    best = (score, tgt.id, shared)
+            if best and best[0] >= LINK_MIN_SCORE:
+                out.append(CandidateLink(source_id=src.id, target_id=best[1], score=round(RULE_CONFIDENCE_CAP * min(best[0], 1.0), 3),
+                                         rationale=f"Shared terms: {', '.join(best[2])}"))
+        return out
 
     # ------------------------------------------------------------------ extraction
     def extract_requirements(self, document: BRDDocument) -> ExtractionOutput:

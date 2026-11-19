@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="13" time="0.304" timestamp="2026-11-19T17:23:26.424188+05:30" hostname="WD10311818394la"><testcase classname="tests.test_api" name="test_authenticated_customer_can_open_upload_page" time="0.001" /><testcase classname="tests.test_api" name="test_unauthenticated_upload_returns_401" time="0.001" /><testcase classname="tests.test_api" name="test_missing_category_rejected_with_400" time="0.001" /><testcase classname="tests.test_api" name="test_each_upload_attempt_audited_once" time="0.001" /><testcase classname="tests.test_scanner_storage" name="test_clean_document_stored_after_scan" time="0.001" /><testcase classname="tests.test_scanner_storage" name="test_infected_document_never_stored" time="0.001"><failure message="AssertionError: infected content must never be written to storage&#10;assert ['CUST-0002/3c07c5c0d18cb565'] == []&#10;  &#10;  Left contains one more item: 'CUST-0002/3c07c5c0d18cb565'&#10;  Use -v to get more diff">def test_infected_document_never_stored():
+        """Verifies: AC-015-02."""
+        store = DocumentStore()
+        response = _upload(b"%PDF-1.7 " + SIMULATED_SIGNATURE, store)
+        assert response.status == 422
+&gt;       assert store.writes == [], "infected content must never be written to storage"
+E       AssertionError: infected content must never be written to storage
+E       assert ['CUST-0002/3c07c5c0d18cb565'] == []
+E         
+E         Left contains one more item: 'CUST-0002/3c07c5c0d18cb565'
+E         Use -v to get more diff
+
+tests\test_scanner_storage.py:26: AssertionError</failure></testcase><testcase classname="tests.test_scanner_storage" name="test_stored_object_encrypted_aes256" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_valid_pdf_accepted" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_pdf_at_exact_limit_accepted" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_oversized_pdf_rejected" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_non_pdf_rejected" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_rejection_message_states_reason" time="0.001" /><testcase classname="tests.test_upload_validator" name="test_filename_sanitized" time="0.000" /></testsuite></testsuites>
