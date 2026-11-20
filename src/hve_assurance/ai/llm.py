@@ -35,6 +35,10 @@ class LLMProvider(Protocol):
         """Advisory AI quality review (rule-based checks run separately in assurance.quality)."""
         ...
 
+    def explain_impact(self, change: str, items: list[LinkText]) -> dict[str, str]:
+        """Explain already-selected impact items (key -> text). Must never add items."""
+        ...
+
 
 def get_provider(name: str | None = None, settings: Settings | None = None) -> LLMProvider:
     settings = settings or load_settings()

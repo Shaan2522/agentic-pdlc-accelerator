@@ -61,6 +61,11 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 - Sample git repo: `python scripts/build_sample_repo.py` copies `data/kyc_poc/repo` to `build/kyc_poc_repo` (gitignored), runs `git init` there, and regenerates JUnit XML. Never create a `.git` inside `data/`.
   - `--update-data-junit` copies the fresh `junit.xml` back into `data/kyc_poc/repo/test-results/`. Do this after changing the sample tests.
   - The demo prefers `build/kyc_poc_repo`, which has git evidence, and falls back to `data/kyc_poc/repo`. Without git, file links stay at most `confirmed`.
+- **Change requests** (`data/<dataset>/change_requests/*.md`; see `ingest/cr_parser.py` for the format):
+  - Applying one appends a version (the old one becomes `superseded`), runs `assurance/impact.py`, carries links to the new version (stale where the change invalidates them, storing the evidence content hash), and stores the HVE change package.
+  - A stale link clears **only** when its evidence's content hash changes (`repository.persist_links`).
+  - Re-ingesting an outdated BRD never undoes a change-request version (`RequirementSync`).
+  - `data/kyc_poc/decisions.json` holds **scripted human decisions for the CLI demo only**. The system never approves anything itself.
 - The sample repo has **seeded defects** that must stay in place:
   - the failing test `test_infected_document_never_stored`;
   - the orphan test `test_filename_sanitized`;

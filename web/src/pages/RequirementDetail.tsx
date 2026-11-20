@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, type CriterionDetail, type TaskDetail } from "../api/client";
 import { QueryState } from "../components/NeedsIngestion";
+import ApprovalPanel from "../components/ApprovalPanel";
 import TraceGraph, { GraphLegend } from "../components/TraceGraph";
 import { LinkBadge, Outcome, PageHeader, Pill, SeverityBadge, StatusBadge } from "../components/ui";
 import { useProject } from "../project";
@@ -32,8 +33,8 @@ export default function RequirementDetail() {
             }
           />
 
-          <div className="grid gap-4 xl:grid-cols-5">
-            <div className="space-y-4 xl:col-span-3">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+            <div className="min-w-0 space-y-4 xl:col-span-3">
               <section className="card p-5">
                 <h2 className="text-sm font-semibold">Requirement</h2>
                 <p className="mt-2 text-base">{d.requirement.statement}</p>
@@ -75,7 +76,9 @@ export default function RequirementDetail() {
               </section>
             </div>
 
-            <div className="space-y-4 xl:col-span-2">
+            <div className="min-w-0 space-y-4 xl:col-span-2">
+              <ApprovalPanel requirementId={d.requirement.requirement_id} version={d.requirement.version}
+                reviewStatus={d.requirement.review_status} approvals={d.approvals} />
               <section className="card p-5" aria-labelledby="impl">
                 <h2 id="impl" className="text-sm font-semibold">Implementation (HVE Core)</h2>
                 {d.tasks.length === 0 && <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">No HVE task addresses this requirement.</p>}
@@ -105,7 +108,7 @@ export default function RequirementDetail() {
                       <Pill tone={v.is_current ? "brand" : "slate"}>{v.review_status}</Pill>
                       <span className="ml-2 text-xs text-muted-foreground">{new Date(v.created_at).toLocaleString()}</span>
                       <div className={v.is_current ? "" : "text-muted-foreground line-through decoration-slate-300"}>{v.statement}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">{v.content_hash.slice(0, 23)}…</div>
+                      <div className="font-mono text-[10px] text-muted-foreground">{v.content_hash.slice(0, 23)}… · {v.change_request_id ? `from ${v.change_request_id}` : v.source_document}</div>
                     </li>
                   ))}
                 </ol>
@@ -143,7 +146,7 @@ function Criterion({ c }: { c: CriterionDetail }) {
         <StatusBadge status={c.status} />
         <Pill>{c.kind}</Pill>
         {c.origin === "generated" && <Pill tone="violet">AI-generated · {c.review_status}</Pill>}
-        {c.line_start && <span className="text-[11px] text-muted-foreground">BRD line {c.line_start}</span>}
+        {c.line_start && <span className="text-[11px] text-muted-foreground">source line {c.line_start}</span>}
       </div>
       <p className="mt-1 text-sm">{c.text}</p>
       {c.tests.length === 0 ? (

@@ -9,6 +9,7 @@ import { AuditLog, Findings } from "./pages/Findings";
 import Links from "./pages/Links";
 import Requirements from "./pages/Requirements";
 import RTM from "./pages/RTM";
+import Changes from "./pages/Changes";
 import Consistency from "./pages/Consistency";
 import Coverage from "./pages/Coverage";
 import Quality from "./pages/Quality";
@@ -18,6 +19,7 @@ import { Loading } from "./components/ui";
 // The graph library is large: load graph pages on demand.
 const GraphPage = lazy(() => import("./pages/GraphPage"));
 const RequirementDetail = lazy(() => import("./pages/RequirementDetail"));
+const ChangeDetail = lazy(() => import("./pages/ChangeDetail"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: (count, err) => count < 1 && !(err && "status" in err), staleTime: 10_000 } },
@@ -37,6 +39,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="rtm" element={<RTM />} />
               <Route path="graph" element={<GraphPage />} />
               <Route path="links" element={<Links />} />
+              <Route path="changes" element={<Changes />} />
+              <Route path="changes/:crId" element={<ChangeDetail />} />
               <Route path="coverage" element={<Coverage />} />
               <Route path="consistency" element={<Consistency />} />
               <Route path="quality" element={<Quality />} />

@@ -24,6 +24,13 @@ export type Coverage = S["CoverageOut"];
 export type RequirementCoverage = S["RequirementCoverageOut"];
 export type Quality = S["QualityOut"];
 export type Consistency = S["ConsistencyOut"];
+export type Approval = S["ApprovalOut"];
+export type ApprovalIn = S["ApprovalIn"];
+export type AvailableChangeRequest = S["AvailableChangeRequest"];
+export type ChangeRequest = S["ChangeRequestOut"];
+export type ChangeRequestDetail = S["ChangeRequestDetail"];
+export type ImpactItem = S["ImpactItemOut"];
+export type ImpactDecision = S["ImpactDecision"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -82,4 +89,16 @@ export const api = {
   coverage: (projectId: string) => request<Coverage>(`${p(projectId)}/coverage`),
   quality: (projectId: string) => request<Quality[]>(`${p(projectId)}/quality`),
   consistency: (projectId: string) => request<Consistency>(`${p(projectId)}/consistency`),
+  approve: (projectId: string, rid: string, body: ApprovalIn) =>
+    request<Approval>(`${p(projectId)}/requirements/${encodeURIComponent(rid)}/approvals`, { method: "POST", body: JSON.stringify(body) }),
+  approvals: (projectId: string) => request<Approval[]>(`${p(projectId)}/approvals`),
+  availableChangeRequests: (projectId: string) => request<AvailableChangeRequest[]>(`${p(projectId)}/change-requests/available`),
+  changeRequests: (projectId: string) => request<ChangeRequest[]>(`${p(projectId)}/change-requests`),
+  applyChangeRequest: (projectId: string, path: string, actor: string, provider?: string) =>
+    request<ChangeRequestDetail>(`${p(projectId)}/change-requests`, { method: "POST", body: JSON.stringify({ path, actor, provider }) }),
+  changeRequest: (projectId: string, crId: string) => request<ChangeRequestDetail>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}`),
+  decideImpact: (projectId: string, crId: string, itemId: number, body: ImpactDecision) =>
+    request<ImpactItem>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/impact/${itemId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  packageUrl: (projectId: string, crId: string, fmt: "json" | "md") =>
+    `${p(projectId)}/change-requests/${encodeURIComponent(crId)}/package${fmt === "md" ? ".md" : ""}`,
 };

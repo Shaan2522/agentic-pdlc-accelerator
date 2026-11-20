@@ -272,6 +272,8 @@ class TraceLink(BaseModel):
     creator: str = "system"
     created_at: datetime = Field(default_factory=utcnow)
     verified_at: datetime | None = None
+    stale_reason: str | None = None            # e.g. "CR-002 changed AC-014-02"
+    stale_evidence_hash: str | None = None     # evidence content hash when it went stale; a new hash clears it
 
 
 class Finding(BaseModel):

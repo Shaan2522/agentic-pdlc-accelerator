@@ -89,6 +89,10 @@ class Dashboard(BaseModel):
     unit_ambiguities: int
     quality_average: float | None
     quality_flagged: int
+    approvals_valid: int
+    approvals_stale: int
+    change_requests: int
+    impact_open: int
 
 
 class RequirementListItem(BaseModel):
@@ -185,6 +189,7 @@ class VersionOut(BaseModel):
     is_current: bool
     created_at: str
     change_request_id: str | None
+    source_document: str | None = None
 
 
 class FindingOut(BaseModel):
@@ -199,6 +204,7 @@ class FindingOut(BaseModel):
 
 
 class RequirementDetail(BaseModel):
+    approvals: list["ApprovalOut"] = []
     requirement: RequirementListItem
     reasons: list[str]
     warnings: list[str]
@@ -351,5 +357,116 @@ class ConsistencyOut(BaseModel):
     unit_convention: str
 
 
+class ApprovalIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    actor: str = Field(min_length=2, max_length=100)
+    role: Literal["product-owner", "business-analyst", "architect", "qa-lead", "security", "reviewer"] = "product-owner"
+    comment: str | None = Field(None, max_length=1000)
+    version: int | None = Field(None, description="Version being reviewed; must be the current one")
+
+
+class ApprovalOut(BaseModel):
+    id: int
+    requirement_id: str
+    version: int
+    approver: str
+    role: str
+    decision: str
+    state: str                       # approved | rejected | stale
+    approved_hash: str
+    decided_at: str
+    comment: str | None
+
+
+class AvailableChangeRequest(BaseModel):
+    path: str
+    cr_id: str | None
+    requirement_id: str | None
+    new_statement: str | None
+    applied: bool
+    warnings: list[str]
+
+
+class ApplyChangeRequest(BaseModel):
+    path: str
+    actor: str = Field(min_length=2, max_length=100)
+    provider: Literal["offline", "groq", "azure"] | None = None
+
+
+class ConstraintChangeOut(BaseModel):
+    kind: str
+    old: str
+    new: str
+
+
+class ChangeDiffOut(BaseModel):
+    from_version: int
+    to_version: int
+    category: str | None
+    changed_fields: list[str]
+    old_statement: str
+    new_statement: str
+    criteria_modified: list[str]
+    criteria_added: list[str]
+    criteria_removed: list[str]
+    criteria_unchanged: list[str]
+    constraint_changes: list[ConstraintChangeOut]
+    old_hash: str
+    new_hash: str
+
+
+class ImpactItemOut(BaseModel):
+    id: int
+    artifact_key: str
+    label: str
+    title: str
+    category: str
+    confidence: float
+    rank: int
+    evidence: list[str]
+    paths: list[str]
+    recommended_action: str
+    reviewer: str
+    explanation: str | None
+    explanation_source: str | None
+    status: str
+    decided_by: str | None
+
+
+class ChangeRequestOut(BaseModel):
+    id: int
+    cr_id: str
+    requirement_id: str
+    from_version: int
+    to_version: int
+    document_path: str
+    applied_by: str
+    applied_at: str
+    provider: str
+    impact_summary: str
+    counts: dict[str, int]
+    decided: int
+
+
+class ChangeRequestDetail(ChangeRequestOut):
+    reason: str | None
+    requestor: str | None
+    date: str | None
+    open_questions: list[str]
+    diff: ChangeDiffOut
+    items: list[ImpactItemOut]
+    stale_approvals: list[ApprovalOut]
+    contradictions: list[FindingOut]
+    package: dict
+
+
+class ImpactDecision(BaseModel):
+    decision: Literal["confirm", "not-affected", "reset"]
+    actor: str = Field(min_length=2, max_length=100)
+    comment: str | None = Field(None, max_length=1000)
+
+
 ProjectOut.model_rebuild()
 SourcePassage.model_rebuild()
+
+RequirementDetail.model_rebuild()

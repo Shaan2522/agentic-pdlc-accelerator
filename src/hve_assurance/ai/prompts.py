@@ -62,3 +62,14 @@ placeholders like "<N seconds>"). Return one review per requirement_id, with an 
 
 REQUIREMENTS:
 {items}"""
+
+EXPLAIN_IMPACT = """A requirement changed. Deterministic analysis already selected the artifacts below as possibly
+affected. For each item explain in one or two sentences WHY it may need to change, based on the change summary and
+the item's evidence. Do not add items, do not drop items, and use only the keys listed. If an item looks unaffected,
+say so plainly - a human will decide.
+
+CHANGE:
+{change}
+
+ITEMS:
+{items}"""

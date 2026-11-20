@@ -306,3 +306,105 @@ def test_criterion_status_reflects_its_own_evidence(ingested):
     assert by_id["AC-014-03"]["status"] == "green" and by_id["AC-014-03"]["reasons"] == []   # verified + passing
     assert by_id["AC-014-02"]["status"] == "amber"                  # only a proposed (rule) test link
     assert not any("contradiction" in r for c in det["criteria"] for r in c["reasons"])
+
+
+# ---------------------------------------------------------------------------- step 6: change, approvals, impact
+
+
+def _approve(c, rid, version, actor="pat.po", decision="approve"):
+    return c.post(f"{P}/requirements/{rid}/approvals",
+                  json={"decision": decision, "actor": actor, "role": "product-owner", "version": version})
+
+
+def test_human_approval_is_hash_bound_and_audited(ingested):
+    r = _approve(ingested, "REQ-011", 1)
+    assert r.status_code == 201 and r.json()["state"] == "approved"
+    reqs = {x["requirement_id"]: x for x in ingested.get(f"{P}/requirements").json()}
+    assert reqs["REQ-011"]["review_status"] == "approved" and reqs["REQ-011"]["assurance_status"] == "green"
+    assert _approve(ingested, "REQ-011", 7).status_code == 409                   # reviewed a different version
+    assert ingested.get(f"{P}/audit").json()[0]["action"] == "requirement-approve"
+    assert _approve(ingested, "REQ-404", 1).status_code == 404
+
+
+def test_apply_change_request_end_to_end(ingested, ground_truth):
+    sc = ground_truth["change_scenarios"][0]
+    _approve(ingested, "REQ-014", 1)
+    avail = ingested.get(f"{P}/change-requests/available").json()
+    assert [(a["cr_id"], a["applied"]) for a in avail] == [("CR-002", False)]
+
+    r = ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert (d["from_version"], d["to_version"]) == (1, 2)
+    assert d["diff"]["criteria_modified"] == sc["criteria_modified"]
+    assert [(a["version"], a["state"]) for a in d["stale_approvals"]] == [(1, "stale")]
+    assert d["counts"]["direct"] >= 4 and d["package"]["affected_criteria"] == sc["criteria_modified"]
+    got = {(c["artifact_ids"][1]) for c in d["contradictions"]}
+    assert got == set(sc["contradictions_after_change"])
+
+    assert ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "x.y"}).status_code == 409
+    assert ingested.post(f"{P}/change-requests", json={"path": "../brd/KYC_BRD_v1.md", "actor": "x.y"}).status_code == 422
+
+    det = ingested.get(f"{P}/requirements/REQ-014").json()
+    assert [(v["version"], v["is_current"], v["review_status"]) for v in det["versions"]] == [
+        (2, True, "proposed-for-review"), (1, False, "superseded")]
+    assert det["requirement"]["assurance_status"] == "red"
+    assert any("stale approval" in x for x in det["reasons"])
+    tests = {t["name"]: t["link"]["status"] for c in det["criteria"] for t in c["tests"]}
+    assert tests["test_non_pdf_rejected"] == "stale" and tests["test_rejection_message_states_reason"] == "proposed"
+    assert ingested.get(f"{P}/change-requests/CR-002/package.md").text.startswith("# Change package CR-002")
+    assert ingested.get(f"{P}/change-requests/CR-002/package").json()["change_request_id"] == "CR-002"
+    assert [a["action"] for a in ingested.get(f"{P}/audit").json()][0] == "change-request-applied"
+
+
+def test_impact_items_need_human_decisions(ingested):
+    ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    items = ingested.get(f"{P}/change-requests/CR-002").json()["items"]
+    assert all(i["status"] == "proposed" for i in items)
+    url = f"{P}/change-requests/CR-002/impact/{items[-1]['id']}"
+    assert ingested.patch(url, json={"decision": "not-affected", "actor": "qa.lead"}).json()["status"] == "not-affected"
+    assert ingested.patch(url, json={"decision": "reset", "actor": "qa.lead"}).json()["status"] == "proposed"
+    assert ingested.get(f"{P}/change-requests").json()[0]["decided"] == 0
+    assert ingested.patch(f"{P}/change-requests/CR-002/impact/999999", json={"decision": "confirm", "actor": "q.a"}).status_code == 404
+
+
+def test_reingestion_keeps_change_request_version(ingested):
+    ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    run = ingested.post(f"{P}/runs", json={}).json()
+    assert run["summary"]["new_versions"] == []                  # the old BRD text must not create a v3
+    det = ingested.get(f"{P}/requirements/REQ-014").json()
+    assert det["requirement"]["version"] == 2
+    tests = {t["name"]: t["link"]["status"] for c in det["criteria"] for t in c["tests"]}
+    assert tests["test_non_pdf_rejected"] == "stale"              # evidence unchanged -> still stale
+    kinds = {f["kind"] for f in ingested.get(f"{P}/findings").json()}
+    assert "source-outdated" in kinds
+
+
+def test_stale_link_clears_only_when_evidence_changes(client):
+    import shutil
+    import uuid
+
+    work = REPO_ROOT / ".workspace" / "test-datasets" / uuid.uuid4().hex[:8]
+    try:
+        src = REPO_ROOT / "data" / "kyc_poc"
+        shutil.copytree(src / "brd", work / "brd")
+        shutil.copytree(src / "change_requests", work / "change_requests")
+        shutil.copytree(src / "repo", work / "repo")
+        rel = work.relative_to(REPO_ROOT).as_posix()
+        assert client.post("/api/projects", json={"id": "EVI", "name": "e", "dataset_path": rel,
+                                                  "repo_path": f"{rel}/repo"}).status_code == 201
+        client.post("/api/projects/EVI/runs", json={})
+        client.post("/api/projects/EVI/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+
+        # HVE Core updates one test for v2 (JPG is now allowed, so use GIF as the invalid type)
+        tf = work / "repo" / "tests" / "test_upload_validator.py"
+        tf.write_text(tf.read_text(encoding="utf-8").replace('validate_upload("photo.jpg", "image/jpeg", 1 * MB',
+                                                             'validate_upload("photo.gif", "image/gif", 1 * MB'),
+                      encoding="utf-8")
+        client.post("/api/projects/EVI/runs", json={})
+        det = client.get("/api/projects/EVI/requirements/REQ-014").json()
+        tests = {t["name"]: t["link"]["status"] for c in det["criteria"] for t in c["tests"]}
+        assert tests["test_non_pdf_rejected"] == "verified"     # its evidence changed -> re-evaluated
+        assert tests["test_valid_pdf_accepted"] == "stale"      # untouched -> still stale
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

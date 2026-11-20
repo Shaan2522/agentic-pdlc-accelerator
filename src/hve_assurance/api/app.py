@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,7 +25,10 @@ from sqlalchemy.orm import Session
 from hve_assurance import __version__
 from hve_assurance.api import schemas as s
 from hve_assurance.api.service import (
+    ChangeRequestConflict,
     PathNotAllowed,
+    apply_change_request_db,
+    available_change_requests,
     Projection,
     build_projection,
     ensure_default_project,
@@ -34,7 +37,10 @@ from hve_assurance.api.service import (
 )
 from hve_assurance.config import REPO_ROOT, load_settings
 from hve_assurance.db import repository as repo_db
+from hve_assurance.assurance.approvals import approval_state
 from hve_assurance.assurance.coverage import coverage_report
+from hve_assurance.assurance.versioning import ChangeRequestError
+from hve_assurance.db.models import ApprovalRow, ChangePackageRow, ChangeRequestRow, ImpactItemRow, RequirementVersionRow
 from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.graph import mapping as m
@@ -120,29 +126,6 @@ def _require_ingested(session: Session, project: Project) -> Projection:
     if repo_db.latest_run(session, project.id) is None:
         raise HTTPException(409, "Project has not been ingested yet. POST /api/projects/{id}/runs first.")
     return build_projection(session, project.id)
-
-
-def _node_title(node: dict) -> str:
-    label = node["label"]
-    if label == "Requirement":
-        return f"{node['requirement_id']} v{node['version']}"
-    if label == "AcceptanceCriterion":
-        return node["criterion_id"]
-    if label == "HVETask":
-        return node["task_id"]
-    if label == "PlanStep":
-        return f"{node['task_id']} {node['step_id']}"
-    if label == "CodeArtifact":
-        return node["path"]
-    if label == "TestCase":
-        return node["name"]
-    if label == "TestExecution":
-        return f"{node['outcome']}"
-    if label == "ReviewFinding":
-        return node["finding_id"]
-    if label == "Source":
-        return node["document"]
-    return node["key"]
 
 
 def _node_subtitle(node: dict) -> str | None:
@@ -236,6 +219,9 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         current_versions = {(r["requirement_id"], r["version"]) for r in reqs}
         scores = [q.score for q in session.scalars(select(QualityAssessmentRow).where(
             QualityAssessmentRow.project_id == project.id)) if (q.requirement_id, q.version) in current_versions]
+        current_hash = {r["requirement_id"]: r.get("content_hash") for r in reqs}
+        approvals = [_approval_out(a, current_hash.get(a.artifact_id)) for a in repo_db.approvals_for(session, project.id)]
+        crs = session.scalars(select(ChangeRequestRow).where(ChangeRequestRow.project_id == project.id)).all()
         return s.Dashboard(
             project_id=project.id, last_run=_run_out(repo_db.latest_run(session, project.id)),
             requirements_total=len(reqs),
@@ -256,7 +242,12 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             contradictions=sum(1 for f in proj.findings if f.kind == "contradiction"),
             unit_ambiguities=sum(1 for f in proj.findings if f.kind == "unit-ambiguity"),
             quality_average=round(sum(scores) / len(scores), 1) if scores else None,
-            quality_flagged=sum(1 for x in scores if x < 85))
+            quality_flagged=sum(1 for x in scores if x < 85),
+            approvals_valid=sum(1 for a in approvals if a.state == "approved"),
+            approvals_stale=sum(1 for a in approvals if a.state == "stale"),
+            change_requests=len(crs),
+            impact_open=sum(1 for i in session.scalars(select(ImpactItemRow).where(
+                ImpactItemRow.project_id == project.id, ImpactItemRow.status == "proposed"))))
 
     # ---- requirements
     def _list_items(session: Session, project: Project, proj: Projection) -> list[s.RequirementListItem]:
@@ -360,11 +351,13 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                    for _, rf in store.neighbors(rkey, [m.CONCERNS], "in")]
         related = [f for f in proj.findings if requirement_id in f.artifact_ids or rkey in f.artifact_ids]
         return s.RequirementDetail(
+            approvals=[_approval_out(a, current.content_hash) for a in repo_db.approvals_for(session, project.id, requirement_id)],
             requirement=item, reasons=summ.reasons if summ else [], warnings=current.warnings or [],
             source=source, criteria=criteria, tasks=tasks, review_findings=reviews,
             versions=[s.VersionOut(version=r.version, statement=r.statement, review_status=r.review_status,
                                    content_hash=r.content_hash, is_current=r.is_current,
-                                   created_at=r.created_at.isoformat(), change_request_id=r.change_request_id)
+                                   created_at=r.created_at.isoformat(), change_request_id=r.change_request_id,
+                                   source_document=r.src_document)
                       for r in sorted(rows, key=lambda r: r.version, reverse=True)],
             findings=[s.FindingOut(finding_id=f.finding_id, kind=f.kind, message=f.message,
                                    severity=f.severity.value, artifact_ids=f.artifact_ids, evidence=f.evidence,
@@ -413,7 +406,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         edges = [e for e in store.edges() if e["src"] in keys and e["dst"] in keys
                  and (statuses is None or e.get("status") in statuses)]
         return s.GraphOut(
-            nodes=[s.GraphNode(id=n["key"], label=n["label"], title=_node_title(n), subtitle=_node_subtitle(n),
+            nodes=[s.GraphNode(id=n["key"], label=n["label"], title=m.node_title(n), subtitle=_node_subtitle(n),
                                status=_node_status(n), is_focus=bool(focus) and n.get("requirement_id") == focus
                                and n["label"] == "Requirement") for n in nodes],
             edges=[s.GraphEdge(id=f"{e['src']}|{e['rel_type']}|{e['dst']}", source=e["src"], target=e["dst"],
@@ -424,9 +417,9 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     def _link_out(row: TraceLinkRow, store) -> s.LinkOut:
         src, dst = store.get_node(row.src_key), store.get_node(row.dst_key)
         return s.LinkOut(
-            id=row.id, src_key=row.src_key, src_title=_node_title(src) if src else row.src_key,
+            id=row.id, src_key=row.src_key, src_title=m.node_title(src) if src else row.src_key,
             src_label=src["label"] if src else "?", dst_key=row.dst_key,
-            dst_title=_node_title(dst) if dst else row.dst_key, dst_label=dst["label"] if dst else "?",
+            dst_title=m.node_title(dst) if dst else row.dst_key, dst_label=dst["label"] if dst else "?",
             rel_type=row.rel_type, status=row.status, link_source=row.link_source, confidence=row.confidence,
             evidence=row.evidence, creator=row.creator, human_decision=row.human_decision,
             decided_by=row.decided_by, active=row.active, updated_at=row.updated_at.isoformat())
@@ -505,6 +498,93 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                 unit_convention="1 MB = 1,048,576 bytes (binary). Sizes matching only the decimal "
                                                 "reading (1,000,000 bytes) are reported as unit ambiguities.")
 
+    # ---- approvals (human only; bound to version + content hash)
+    @app.post("/api/projects/{project_id}/requirements/{requirement_id}/approvals", response_model=s.ApprovalOut,
+              status_code=201, tags=["governance"])
+    def approve(requirement_id: str, body: s.ApprovalIn, project: Project = Depends(get_project),
+                session: Session = Depends(get_session)):
+        row = session.scalars(select(RequirementVersionRow).where(
+            RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
+            RequirementVersionRow.is_current.is_(True))).first()
+        if row is None:
+            raise HTTPException(404, f"Requirement {requirement_id} not found")
+        if body.version is not None and body.version != row.version:
+            raise HTTPException(409, f"{requirement_id} is now v{row.version}; you reviewed v{body.version}. Reload and review again.")
+        decision = "approved" if body.decision == "approve" else "rejected"
+        a = repo_db.record_approval(session, project.id, row, body.actor, body.role, decision, body.comment)
+        return _approval_out(a, row.content_hash)
+
+    @app.get("/api/projects/{project_id}/approvals", response_model=list[s.ApprovalOut], tags=["governance"])
+    def list_approvals(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        current = {r.requirement_id: r.content_hash for r in repo_db.requirement_rows(session, project.id, current_only=True)}
+        return [_approval_out(a, current.get(a.artifact_id)) for a in reversed(repo_db.approvals_for(session, project.id))]
+
+    # ---- change requests, impact and HVE change packages
+    @app.get("/api/projects/{project_id}/change-requests/available", response_model=list[s.AvailableChangeRequest],
+             tags=["change"])
+    def change_requests_available(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        return available_change_requests(session, project)
+
+    @app.get("/api/projects/{project_id}/change-requests", response_model=list[s.ChangeRequestOut], tags=["change"])
+    def change_requests(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        rows = session.scalars(select(ChangeRequestRow).where(ChangeRequestRow.project_id == project.id)
+                               .order_by(ChangeRequestRow.id.desc()))
+        return [_cr_out(session, r) for r in rows]
+
+    @app.post("/api/projects/{project_id}/change-requests", response_model=s.ChangeRequestDetail, status_code=201,
+              tags=["change"])
+    def apply_cr(body: s.ApplyChangeRequest, project: Project = Depends(get_project),
+                 session: Session = Depends(get_session)):
+        try:
+            row = apply_change_request_db(session, project, body.path, body.actor, body.provider)
+        except ChangeRequestConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (PathNotAllowed, ChangeRequestError, ValueError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return _cr_detail(session, project, row)
+
+    def _get_cr(session: Session, project: Project, cr_id: str) -> ChangeRequestRow:
+        row = session.scalars(select(ChangeRequestRow).where(ChangeRequestRow.project_id == project.id,
+                                                             ChangeRequestRow.cr_id == cr_id)).first()
+        if row is None:
+            raise HTTPException(404, f"Change request {cr_id} not found")
+        return row
+
+    @app.get("/api/projects/{project_id}/change-requests/{cr_id}", response_model=s.ChangeRequestDetail,
+             tags=["change"])
+    def change_request_detail(cr_id: str, project: Project = Depends(get_project),
+                              session: Session = Depends(get_session)):
+        return _cr_detail(session, project, _get_cr(session, project, cr_id))
+
+    @app.patch("/api/projects/{project_id}/change-requests/{cr_id}/impact/{item_id}", response_model=s.ImpactItemOut,
+               tags=["change"])
+    def decide_impact(cr_id: str, item_id: int, body: s.ImpactDecision, project: Project = Depends(get_project),
+                      session: Session = Depends(get_session)):
+        cr = _get_cr(session, project, cr_id)
+        item = session.get(ImpactItemRow, item_id)
+        if item is None or item.change_request_id != cr.id:
+            raise HTTPException(404, f"Impact item {item_id} not found")
+        before = {"status": item.status, "decided_by": item.decided_by}
+        item.status = {"confirm": "confirmed", "not-affected": "not-affected", "reset": "proposed"}[body.decision]
+        item.decided_by = None if body.decision == "reset" else body.actor
+        item.decided_at = None if body.decision == "reset" else utcnow()
+        repo_db.audit(session, project.id, body.actor, f"impact-{body.decision}", "impact_item",
+                      f"{cr_id}: {item.title}", before=before, after={"status": item.status}, comment=body.comment)
+        session.flush()
+        return _impact_out(item)
+
+    @app.get("/api/projects/{project_id}/change-requests/{cr_id}/package", tags=["change"])
+    def package_json(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        pkg = _package(session, _get_cr(session, project, cr_id))
+        return JSONResponse(pkg.payload, headers={"Content-Disposition": f'attachment; filename="{cr_id}-package.json"'})
+
+    @app.get("/api/projects/{project_id}/change-requests/{cr_id}/package.md", tags=["change"],
+             response_class=PlainTextResponse)
+    def package_markdown(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        pkg = _package(session, _get_cr(session, project, cr_id))
+        return PlainTextResponse(pkg.markdown, media_type="text/markdown",
+                                 headers={"Content-Disposition": f'attachment; filename="{cr_id}-package.md"'})
+
     # ---- findings / audit
     @app.get("/api/projects/{project_id}/findings", response_model=list[s.FindingOut], tags=["assurance"])
     def list_findings(project: Project = Depends(get_project), session: Session = Depends(get_session)):
@@ -520,6 +600,62 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                .order_by(AuditLog.id.desc()).limit(limit))
         return [s.AuditOut(id=r.id, at=r.at.isoformat(), actor=r.actor, action=r.action, target_type=r.target_type,
                            target_key=r.target_key, before=r.before, after=r.after, comment=r.comment) for r in rows]
+
+
+def _approval_out(a: ApprovalRow, current_hash: str | None) -> s.ApprovalOut:
+    return s.ApprovalOut(id=a.id, requirement_id=a.artifact_id, version=a.artifact_version, approver=a.approver,
+                         role=a.role, decision=a.decision, state=approval_state(a.decision, a.approved_hash, current_hash).value,
+                         approved_hash=a.approved_hash, decided_at=a.decided_at.isoformat(), comment=a.comment)
+
+
+def _impact_out(i: ImpactItemRow) -> s.ImpactItemOut:
+    return s.ImpactItemOut(id=i.id, artifact_key=i.artifact_key, label=i.label, title=i.title, category=i.category,
+                           confidence=i.confidence, rank=i.rank, evidence=i.evidence or [], paths=i.paths or [],
+                           recommended_action=i.recommended_action, reviewer=i.reviewer, explanation=i.explanation,
+                           explanation_source=i.explanation_source, status=i.status, decided_by=i.decided_by)
+
+
+def _items(session: Session, cr: ChangeRequestRow) -> list[ImpactItemRow]:
+    return list(session.scalars(select(ImpactItemRow).where(ImpactItemRow.change_request_id == cr.id)
+                                .order_by(ImpactItemRow.rank)))
+
+
+def _cr_out(session: Session, r: ChangeRequestRow, items: list[ImpactItemRow] | None = None) -> s.ChangeRequestOut:
+    items = items if items is not None else _items(session, r)
+    return s.ChangeRequestOut(
+        id=r.id, cr_id=r.cr_id, requirement_id=r.requirement_id, from_version=r.from_version, to_version=r.to_version,
+        document_path=r.document_path, applied_by=r.applied_by, applied_at=r.applied_at.isoformat(),
+        provider=r.provider, impact_summary=r.impact_summary,
+        counts=dict(Counter(i.category for i in items)), decided=sum(1 for i in items if i.status != "proposed"))
+
+
+def _package(session: Session, cr: ChangeRequestRow) -> ChangePackageRow:
+    pkg = session.scalars(select(ChangePackageRow).where(ChangePackageRow.change_request_id == cr.id)
+                          .order_by(ChangePackageRow.id.desc())).first()
+    if pkg is None:
+        raise HTTPException(404, "No change package for this change request")
+    return pkg
+
+
+def _cr_detail(session: Session, project: Project, r: ChangeRequestRow) -> s.ChangeRequestDetail:
+    items = _items(session, r)
+    current = {x.requirement_id: x.content_hash for x in repo_db.requirement_rows(session, project.id, current_only=True)}
+    stale = [_approval_out(a, current.get(a.artifact_id)) for a in repo_db.approvals_for(session, project.id, r.requirement_id)
+             if a.artifact_version == r.from_version]
+    from hve_assurance.db.models import FindingRow
+
+    contr = session.scalars(select(FindingRow).where(FindingRow.project_id == project.id, FindingRow.active.is_(True),
+                                                     FindingRow.kind == "contradiction"))
+    payload = r.payload or {}
+    base = _cr_out(session, r, items)
+    return s.ChangeRequestDetail(
+        **base.model_dump(), reason=payload.get("reason"), requestor=payload.get("requestor"), date=payload.get("date"),
+        open_questions=payload.get("open_questions", []), diff=s.ChangeDiffOut(**payload["diff"]),
+        items=[_impact_out(i) for i in items], stale_approvals=stale,
+        contradictions=[s.FindingOut(id=f.id, finding_id=f.finding_id, kind=f.kind, message=f.message, severity=f.severity,
+                                     artifact_ids=f.artifact_ids or [], evidence=f.evidence, status=f.status)
+                        for f in contr if r.requirement_id in (f.artifact_ids or [])],
+        package=_package(session, r).payload)
 
 
 app = create_app()

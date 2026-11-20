@@ -244,6 +244,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/requirements/{requirement_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approve_api_projects__project_id__requirements__requirement_id__approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Approvals */
+        get: operations["list_approvals_api_projects__project_id__approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change Requests Available */
+        get: operations["change_requests_available_api_projects__project_id__change_requests_available_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change Requests */
+        get: operations["change_requests_api_projects__project_id__change_requests_get"];
+        put?: never;
+        /** Apply Cr */
+        post: operations["apply_cr_api_projects__project_id__change_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change Request Detail */
+        get: operations["change_request_detail_api_projects__project_id__change_requests__cr_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}/impact/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Decide Impact */
+        patch: operations["decide_impact_api_projects__project_id__change_requests__cr_id__impact__item_id__patch"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Package Json */
+        get: operations["package_json_api_projects__project_id__change_requests__cr_id__package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}/package.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Package Markdown */
+        get: operations["package_markdown_api_projects__project_id__change_requests__cr_id__package_md_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/findings": {
         parameters: {
             query?: never;
@@ -282,6 +419,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApplyChangeRequest */
+        ApplyChangeRequest: {
+            /** Path */
+            path: string;
+            /** Actor */
+            actor: string;
+            /** Provider */
+            provider?: ("offline" | "groq" | "azure") | null;
+        };
+        /** ApprovalIn */
+        ApprovalIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "reject";
+            /** Actor */
+            actor: string;
+            /**
+             * Role
+             * @default product-owner
+             * @enum {string}
+             */
+            role: "product-owner" | "business-analyst" | "architect" | "qa-lead" | "security" | "reviewer";
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Version
+             * @description Version being reviewed; must be the current one
+             */
+            version?: number | null;
+        };
+        /** ApprovalOut */
+        ApprovalOut: {
+            /** Id */
+            id: number;
+            /** Requirement Id */
+            requirement_id: string;
+            /** Version */
+            version: number;
+            /** Approver */
+            approver: string;
+            /** Role */
+            role: string;
+            /** Decision */
+            decision: string;
+            /** State */
+            state: string;
+            /** Approved Hash */
+            approved_hash: string;
+            /** Decided At */
+            decided_at: string;
+            /** Comment */
+            comment: string | null;
+        };
         /** AuditOut */
         AuditOut: {
             /** Id */
@@ -307,6 +499,127 @@ export interface components {
             /** Comment */
             comment: string | null;
         };
+        /** AvailableChangeRequest */
+        AvailableChangeRequest: {
+            /** Path */
+            path: string;
+            /** Cr Id */
+            cr_id: string | null;
+            /** Requirement Id */
+            requirement_id: string | null;
+            /** New Statement */
+            new_statement: string | null;
+            /** Applied */
+            applied: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ChangeDiffOut */
+        ChangeDiffOut: {
+            /** From Version */
+            from_version: number;
+            /** To Version */
+            to_version: number;
+            /** Category */
+            category: string | null;
+            /** Changed Fields */
+            changed_fields: string[];
+            /** Old Statement */
+            old_statement: string;
+            /** New Statement */
+            new_statement: string;
+            /** Criteria Modified */
+            criteria_modified: string[];
+            /** Criteria Added */
+            criteria_added: string[];
+            /** Criteria Removed */
+            criteria_removed: string[];
+            /** Criteria Unchanged */
+            criteria_unchanged: string[];
+            /** Constraint Changes */
+            constraint_changes: components["schemas"]["ConstraintChangeOut"][];
+            /** Old Hash */
+            old_hash: string;
+            /** New Hash */
+            new_hash: string;
+        };
+        /** ChangeRequestDetail */
+        ChangeRequestDetail: {
+            /** Id */
+            id: number;
+            /** Cr Id */
+            cr_id: string;
+            /** Requirement Id */
+            requirement_id: string;
+            /** From Version */
+            from_version: number;
+            /** To Version */
+            to_version: number;
+            /** Document Path */
+            document_path: string;
+            /** Applied By */
+            applied_by: string;
+            /** Applied At */
+            applied_at: string;
+            /** Provider */
+            provider: string;
+            /** Impact Summary */
+            impact_summary: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Decided */
+            decided: number;
+            /** Reason */
+            reason: string | null;
+            /** Requestor */
+            requestor: string | null;
+            /** Date */
+            date: string | null;
+            /** Open Questions */
+            open_questions: string[];
+            diff: components["schemas"]["ChangeDiffOut"];
+            /** Items */
+            items: components["schemas"]["ImpactItemOut"][];
+            /** Stale Approvals */
+            stale_approvals: components["schemas"]["ApprovalOut"][];
+            /** Contradictions */
+            contradictions: components["schemas"]["FindingOut"][];
+            /** Package */
+            package: {
+                [key: string]: unknown;
+            };
+        };
+        /** ChangeRequestOut */
+        ChangeRequestOut: {
+            /** Id */
+            id: number;
+            /** Cr Id */
+            cr_id: string;
+            /** Requirement Id */
+            requirement_id: string;
+            /** From Version */
+            from_version: number;
+            /** To Version */
+            to_version: number;
+            /** Document Path */
+            document_path: string;
+            /** Applied By */
+            applied_by: string;
+            /** Applied At */
+            applied_at: string;
+            /** Provider */
+            provider: string;
+            /** Impact Summary */
+            impact_summary: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Decided */
+            decided: number;
+        };
         /** ConsistencyOut */
         ConsistencyOut: {
             /** Contradictions */
@@ -315,6 +628,15 @@ export interface components {
             unit_ambiguities: components["schemas"]["FindingOut"][];
             /** Unit Convention */
             unit_convention: string;
+        };
+        /** ConstraintChangeOut */
+        ConstraintChangeOut: {
+            /** Kind */
+            kind: string;
+            /** Old */
+            old: string;
+            /** New */
+            new: string;
         };
         /** CountBy */
         CountBy: {
@@ -430,6 +752,14 @@ export interface components {
             quality_average: number | null;
             /** Quality Flagged */
             quality_flagged: number;
+            /** Approvals Valid */
+            approvals_valid: number;
+            /** Approvals Stale */
+            approvals_stale: number;
+            /** Change Requests */
+            change_requests: number;
+            /** Impact Open */
+            impact_open: number;
         };
         /** FileEvidence */
         FileEvidence: {
@@ -524,6 +854,51 @@ export interface components {
             graph_backend: string;
             /** Version */
             version: string;
+        };
+        /** ImpactDecision */
+        ImpactDecision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "confirm" | "not-affected" | "reset";
+            /** Actor */
+            actor: string;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** ImpactItemOut */
+        ImpactItemOut: {
+            /** Id */
+            id: number;
+            /** Artifact Key */
+            artifact_key: string;
+            /** Label */
+            label: string;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Confidence */
+            confidence: number;
+            /** Rank */
+            rank: number;
+            /** Evidence */
+            evidence: string[];
+            /** Paths */
+            paths: string[];
+            /** Recommended Action */
+            recommended_action: string;
+            /** Reviewer */
+            reviewer: string;
+            /** Explanation */
+            explanation: string | null;
+            /** Explanation Source */
+            explanation_source: string | null;
+            /** Status */
+            status: string;
+            /** Decided By */
+            decided_by: string | null;
         };
         /** IngestRequest */
         IngestRequest: {
@@ -734,6 +1109,11 @@ export interface components {
         };
         /** RequirementDetail */
         RequirementDetail: {
+            /**
+             * Approvals
+             * @default []
+             */
+            approvals: components["schemas"]["ApprovalOut"][];
             requirement: components["schemas"]["RequirementListItem"];
             /** Reasons */
             reasons: string[];
@@ -912,6 +1292,8 @@ export interface components {
             created_at: string;
             /** Change Request Id */
             change_request_id: string | null;
+            /** Source Document */
+            source_document?: string | null;
         };
     };
     responses: never;
@@ -1403,6 +1785,303 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsistencyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_projects__project_id__requirements__requirement_id__approvals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirement_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_approvals_api_projects__project_id__approvals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_requests_available_api_projects__project_id__change_requests_available_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableChangeRequest"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_requests_api_projects__project_id__change_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_cr_api_projects__project_id__change_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_request_detail_api_projects__project_id__change_requests__cr_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_impact_api_projects__project_id__change_requests__cr_id__impact__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                item_id: number;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    package_json_api_projects__project_id__change_requests__cr_id__package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    package_markdown_api_projects__project_id__change_requests__cr_id__package_md_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description Validation Error */

@@ -2,6 +2,7 @@ import {
   ArrowsClockwise,
   ArrowsLeftRight,
   ClockCounterClockwise,
+  GitPullRequest,
   Gauge,
   Graph,
   ListChecks,
@@ -29,6 +30,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: Icon }[] }
       { to: "/links", label: "Link review", icon: ArrowsLeftRight },
     ],
   },
+  { group: "Change", items: [{ to: "/changes", label: "Change impact", icon: GitPullRequest }] },
   {
     group: "Assurance",
     items: [

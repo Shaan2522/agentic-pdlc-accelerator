@@ -1,4 +1,4 @@
-import { ArrowRight, CheckSquare, Code, ListChecks, Scales, ShieldCheck, UserCheck } from "@phosphor-icons/react";
+import { ArrowRight, CheckSquare, Code, GitPullRequest, ListChecks, Scales, SealCheck, ShieldCheck, UserCheck } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -27,7 +27,7 @@ export default function Dashboard() {
 
           <section aria-labelledby="sum" className="mb-6">
             <h2 id="sum" className="sr-only">Summary</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat icon={ListChecks} label="Requirements" value={d.requirements_total}
                 hint={`${d.requirements_with_provenance} with source passage · ${d.requirements_ai_proposed} AI-proposed`} />
               <Stat icon={UserCheck} label="Approved" value={`${d.requirements_approved} / ${d.requirements_total}`}
@@ -43,10 +43,16 @@ export default function Dashboard() {
                   tone={d.quality_average == null ? undefined : d.quality_average >= 85 ? "green" : "amber"}
                   hint={`${d.quality_flagged} scoring below 85 · advisory`} />
               </Link>
+              <Stat icon={SealCheck} label="Approvals" value={d.approvals_valid} tone={d.approvals_stale ? "red" : undefined}
+                hint={`${d.approvals_stale} stale after a change`} />
+              <Link to="/changes" className="block h-full rounded-xl transition duration-200 hover:-translate-y-px hover:shadow-(--shadow-raised) [&>div]:h-full">
+                <Stat icon={GitPullRequest} label="Change requests" value={d.change_requests}
+                  tone={d.impact_open ? "amber" : undefined} hint={`${d.impact_open} impact items awaiting review`} />
+              </Link>
             </div>
           </section>
 
-          <div className="mb-6 grid gap-4 lg:grid-cols-3">
+          <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
             <section className="card p-5 lg:col-span-1" aria-labelledby="st">
               <h2 id="st" className="text-sm font-semibold">Assurance status</h2>
               <div className="mt-4">

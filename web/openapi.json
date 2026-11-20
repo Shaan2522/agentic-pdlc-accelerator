@@ -785,6 +785,476 @@
         }
       }
     },
+    "/api/projects/{project_id}/requirements/{requirement_id}/approvals": {
+      "post": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_projects__project_id__requirements__requirement_id__approvals_post",
+        "parameters": [
+          {
+            "name": "requirement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Requirement Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/approvals": {
+      "get": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "List Approvals",
+        "operationId": "list_approvals_api_projects__project_id__approvals_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalOut"
+                  },
+                  "title": "Response List Approvals Api Projects  Project Id  Approvals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/available": {
+      "get": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Change Requests Available",
+        "operationId": "change_requests_available_api_projects__project_id__change_requests_available_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableChangeRequest"
+                  },
+                  "title": "Response Change Requests Available Api Projects  Project Id  Change Requests Available Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests": {
+      "get": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Change Requests",
+        "operationId": "change_requests_api_projects__project_id__change_requests_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeRequestOut"
+                  },
+                  "title": "Response Change Requests Api Projects  Project Id  Change Requests Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Apply Cr",
+        "operationId": "apply_cr_api_projects__project_id__change_requests_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}": {
+      "get": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Change Request Detail",
+        "operationId": "change_request_detail_api_projects__project_id__change_requests__cr_id__get",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}/impact/{item_id}": {
+      "patch": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Decide Impact",
+        "operationId": "decide_impact_api_projects__project_id__change_requests__cr_id__impact__item_id__patch",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}/package": {
+      "get": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Package Json",
+        "operationId": "package_json_api_projects__project_id__change_requests__cr_id__package_get",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}/package.md": {
+      "get": {
+        "tags": [
+          "change"
+        ],
+        "summary": "Package Markdown",
+        "operationId": "package_markdown_api_projects__project_id__change_requests__cr_id__package_md_get",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/findings": {
       "get": {
         "tags": [
@@ -892,6 +1362,168 @@
   },
   "components": {
     "schemas": {
+      "ApplyChangeRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "offline",
+                  "groq",
+                  "azure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "actor"
+        ],
+        "title": "ApplyChangeRequest"
+      },
+      "ApprovalIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Decision"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "product-owner",
+              "business-analyst",
+              "architect",
+              "qa-lead",
+              "security",
+              "reviewer"
+            ],
+            "title": "Role",
+            "default": "product-owner"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Version being reviewed; must be the current one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "actor"
+        ],
+        "title": "ApprovalIn"
+      },
+      "ApprovalOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "approver": {
+            "type": "string",
+            "title": "Approver"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "approved_hash": {
+            "type": "string",
+            "title": "Approved Hash"
+          },
+          "decided_at": {
+            "type": "string",
+            "title": "Decided At"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "requirement_id",
+          "version",
+          "approver",
+          "role",
+          "decision",
+          "state",
+          "approved_hash",
+          "decided_at",
+          "comment"
+        ],
+        "title": "ApprovalOut"
+      },
       "AuditOut": {
         "properties": {
           "id": {
@@ -968,6 +1600,386 @@
         ],
         "title": "AuditOut"
       },
+      "AvailableChangeRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "cr_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cr Id"
+          },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
+          "new_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Statement"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "cr_id",
+          "requirement_id",
+          "new_statement",
+          "applied",
+          "warnings"
+        ],
+        "title": "AvailableChangeRequest"
+      },
+      "ChangeDiffOut": {
+        "properties": {
+          "from_version": {
+            "type": "integer",
+            "title": "From Version"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Fields"
+          },
+          "old_statement": {
+            "type": "string",
+            "title": "Old Statement"
+          },
+          "new_statement": {
+            "type": "string",
+            "title": "New Statement"
+          },
+          "criteria_modified": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria Modified"
+          },
+          "criteria_added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria Added"
+          },
+          "criteria_removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria Removed"
+          },
+          "criteria_unchanged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria Unchanged"
+          },
+          "constraint_changes": {
+            "items": {
+              "$ref": "#/components/schemas/ConstraintChangeOut"
+            },
+            "type": "array",
+            "title": "Constraint Changes"
+          },
+          "old_hash": {
+            "type": "string",
+            "title": "Old Hash"
+          },
+          "new_hash": {
+            "type": "string",
+            "title": "New Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_version",
+          "to_version",
+          "category",
+          "changed_fields",
+          "old_statement",
+          "new_statement",
+          "criteria_modified",
+          "criteria_added",
+          "criteria_removed",
+          "criteria_unchanged",
+          "constraint_changes",
+          "old_hash",
+          "new_hash"
+        ],
+        "title": "ChangeDiffOut"
+      },
+      "ChangeRequestDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "cr_id": {
+            "type": "string",
+            "title": "Cr Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "from_version": {
+            "type": "integer",
+            "title": "From Version"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "document_path": {
+            "type": "string",
+            "title": "Document Path"
+          },
+          "applied_by": {
+            "type": "string",
+            "title": "Applied By"
+          },
+          "applied_at": {
+            "type": "string",
+            "title": "Applied At"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "impact_summary": {
+            "type": "string",
+            "title": "Impact Summary"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "decided": {
+            "type": "integer",
+            "title": "Decided"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requestor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requestor"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "open_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Open Questions"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/ChangeDiffOut"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "stale_approvals": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOut"
+            },
+            "type": "array",
+            "title": "Stale Approvals"
+          },
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "package": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cr_id",
+          "requirement_id",
+          "from_version",
+          "to_version",
+          "document_path",
+          "applied_by",
+          "applied_at",
+          "provider",
+          "impact_summary",
+          "counts",
+          "decided",
+          "reason",
+          "requestor",
+          "date",
+          "open_questions",
+          "diff",
+          "items",
+          "stale_approvals",
+          "contradictions",
+          "package"
+        ],
+        "title": "ChangeRequestDetail"
+      },
+      "ChangeRequestOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "cr_id": {
+            "type": "string",
+            "title": "Cr Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "from_version": {
+            "type": "integer",
+            "title": "From Version"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "document_path": {
+            "type": "string",
+            "title": "Document Path"
+          },
+          "applied_by": {
+            "type": "string",
+            "title": "Applied By"
+          },
+          "applied_at": {
+            "type": "string",
+            "title": "Applied At"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "impact_summary": {
+            "type": "string",
+            "title": "Impact Summary"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "decided": {
+            "type": "integer",
+            "title": "Decided"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cr_id",
+          "requirement_id",
+          "from_version",
+          "to_version",
+          "document_path",
+          "applied_by",
+          "applied_at",
+          "provider",
+          "impact_summary",
+          "counts",
+          "decided"
+        ],
+        "title": "ChangeRequestOut"
+      },
       "ConsistencyOut": {
         "properties": {
           "contradictions": {
@@ -996,6 +2008,29 @@
           "unit_convention"
         ],
         "title": "ConsistencyOut"
+      },
+      "ConstraintChangeOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "old": {
+            "type": "string",
+            "title": "Old"
+          },
+          "new": {
+            "type": "string",
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "old",
+          "new"
+        ],
+        "title": "ConstraintChangeOut"
       },
       "CountBy": {
         "properties": {
@@ -1270,6 +2305,22 @@
           "quality_flagged": {
             "type": "integer",
             "title": "Quality Flagged"
+          },
+          "approvals_valid": {
+            "type": "integer",
+            "title": "Approvals Valid"
+          },
+          "approvals_stale": {
+            "type": "integer",
+            "title": "Approvals Stale"
+          },
+          "change_requests": {
+            "type": "integer",
+            "title": "Change Requests"
+          },
+          "impact_open": {
+            "type": "integer",
+            "title": "Impact Open"
           }
         },
         "type": "object",
@@ -1297,7 +2348,11 @@
           "contradictions",
           "unit_ambiguities",
           "quality_average",
-          "quality_flagged"
+          "quality_flagged",
+          "approvals_valid",
+          "approvals_stale",
+          "change_requests",
+          "impact_open"
         ],
         "title": "Dashboard"
       },
@@ -1584,6 +2639,153 @@
           "version"
         ],
         "title": "Health"
+      },
+      "ImpactDecision": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "not-affected",
+              "reset"
+            ],
+            "title": "Decision"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "actor"
+        ],
+        "title": "ImpactDecision"
+      },
+      "ImpactItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "artifact_key": {
+            "type": "string",
+            "title": "Artifact Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "recommended_action": {
+            "type": "string",
+            "title": "Recommended Action"
+          },
+          "reviewer": {
+            "type": "string",
+            "title": "Reviewer"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "explanation_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation Source"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "artifact_key",
+          "label",
+          "title",
+          "category",
+          "confidence",
+          "rank",
+          "evidence",
+          "paths",
+          "recommended_action",
+          "reviewer",
+          "explanation",
+          "explanation_source",
+          "status",
+          "decided_by"
+        ],
+        "title": "ImpactItemOut"
       },
       "IngestRequest": {
         "properties": {
@@ -2240,6 +3442,14 @@
       },
       "RequirementDetail": {
         "properties": {
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOut"
+            },
+            "type": "array",
+            "title": "Approvals",
+            "default": []
+          },
           "requirement": {
             "$ref": "#/components/schemas/RequirementListItem"
           },
@@ -2816,6 +4026,17 @@
               }
             ],
             "title": "Change Request Id"
+          },
+          "source_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Document"
           }
         },
         "type": "object",

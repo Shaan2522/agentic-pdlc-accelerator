@@ -13,12 +13,14 @@ Rules:
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from hve_assurance.db.models import (
+    ApprovalRow,
     ArtifactRow,
     AuditLog,
     CriterionRow,
@@ -126,18 +128,32 @@ def _version_row(project_id: str, rv: RequirementVersion, version: int) -> Requi
     return row
 
 
-def persist_requirements(session: Session, project_id: str, versions: list[RequirementVersion]) -> list[str]:
+@dataclass
+class RequirementSync:
+    changed: list[str] = field(default_factory=list)                 # got a new version from the source
+    kept_from_change_request: dict[str, RequirementVersionRow] = field(default_factory=dict)
+
+
+def persist_requirements(session: Session, project_id: str, versions: list[RequirementVersion]) -> RequirementSync:
     """Append-only persistence. Mutates each ``rv.version`` (and its criteria) to the stored version.
 
-    Returns the IDs of requirements that received a new version.
+    A current version created by a change request is kept when the source document still states the
+    wording it superseded (the BRD simply has not been updated yet); the caller should then use the
+    stored change-request version instead of the extracted text.
     """
-    changed: list[str] = []
-    seen: set[str] = set()
+    sync = RequirementSync()
     for rv in versions:
-        seen.add(rv.id)
         current = session.scalars(select(RequirementVersionRow).where(
             RequirementVersionRow.project_id == project_id, RequirementVersionRow.requirement_id == rv.id,
             RequirementVersionRow.is_current.is_(True))).first()
+        if current is not None and current.change_request_id and current.content_hash != rv.content_hash:
+            last_from_source = session.scalars(select(RequirementVersionRow).where(
+                RequirementVersionRow.project_id == project_id, RequirementVersionRow.requirement_id == rv.id,
+                RequirementVersionRow.change_request_id.is_(None)).order_by(RequirementVersionRow.version.desc())).first()
+            if last_from_source is not None and last_from_source.content_hash == rv.content_hash:
+                sync.kept_from_change_request[rv.id] = current
+                rv.version = current.version
+                continue
         if current is not None and current.content_hash == rv.content_hash:
             version = current.version
         else:
@@ -146,7 +162,7 @@ def persist_requirements(session: Session, project_id: str, versions: list[Requi
                 current.is_current = False
                 before = {"version": current.version, "review_status": current.review_status}
                 current.review_status = ReviewStatus.SUPERSEDED.value
-                changed.append(rv.id)
+                sync.changed.append(rv.id)
                 audit(session, project_id, SYSTEM_ACTOR, "requirement-superseded", "requirement", rv.id,
                       before=before, after={"version": version}, comment="Source text changed on re-ingestion")
             session.add(_version_row(project_id, rv, version))
@@ -154,7 +170,7 @@ def persist_requirements(session: Session, project_id: str, versions: list[Requi
         for ac in rv.acceptance_criteria:
             ac.version = version
     session.flush()
-    return changed
+    return sync
 
 
 def missing_requirements(session: Session, project_id: str, present: set[str]) -> list[str]:
@@ -199,7 +215,28 @@ def _merged_status(machine: LinkStatus, human: str | None) -> str:
     return machine.value
 
 
-def persist_links(session: Session, project_id: str, links: list[TraceLink]) -> None:
+EVIDENCE_AT_DST = {"ADDRESSED_BY", "TOUCHES_FILE", "MODIFIES"}
+
+
+def evidence_key(src_key: str, dst_key: str, rel_type: str) -> str:
+    """The artifact whose content backs a link (test for VERIFIES, task/code for implementation links)."""
+    return dst_key if rel_type in EVIDENCE_AT_DST else src_key
+
+
+def _still_stale(row: TraceLinkRow, hashes: dict[str, str | None]) -> bool:
+    if not row.stale_reason:
+        return False
+    current = hashes.get(evidence_key(row.src_key, row.dst_key, row.rel_type))
+    if current is not None and current == row.stale_evidence_hash:
+        return True
+    row.stale_reason, row.stale_evidence_hash = None, None      # the evidence changed: re-evaluate normally
+    return False
+
+
+def persist_links(session: Session, project_id: str, links: list[TraceLink],
+                  hashes: dict[str, str | None] | None = None) -> None:
+    """Upsert machine links. Human decisions stay sticky; stale links stay stale until their evidence changes."""
+    hashes = hashes or {}
     existing = {(r.src_key, r.dst_key, r.rel_type): r for r in session.scalars(
         select(TraceLinkRow).where(TraceLinkRow.project_id == project_id))}
     produced = set()
@@ -213,12 +250,36 @@ def persist_links(session: Session, project_id: str, links: list[TraceLink]) -> 
             session.add(row)
         row.link_source, row.confidence, row.evidence = link.link_source, link.confidence, link.evidence
         row.creator, row.active = link.creator, True
+        if _still_stale(row, hashes):
+            row.status = LinkStatus.REJECTED.value if row.human_decision == "rejected" else LinkStatus.STALE.value
+            continue
         row.status = _merged_status(link.status, row.human_decision)
         row.verified_at = link.verified_at or (utcnow() if row.status == "verified" and row.verified_at is None
                                                else row.verified_at)
     for key, row in existing.items():
-        if key not in produced:
+        if key not in produced and not _still_stale(row, hashes):
             row.active = False
+
+
+def add_links(session: Session, project_id: str, links: list[TraceLink]) -> None:
+    """Insert or overwrite specific links (e.g. carried / stale links) without touching any others."""
+    existing = {(r.src_key, r.dst_key, r.rel_type): r for r in session.scalars(
+        select(TraceLinkRow).where(TraceLinkRow.project_id == project_id))}
+    for link in links:
+        row = existing.get((link.source_id, link.target_id, link.rel_type))
+        if row is None:
+            row = TraceLinkRow(project_id=project_id, src_key=link.source_id, dst_key=link.target_id,
+                               rel_type=link.rel_type, created_at=link.created_at)
+            session.add(row)
+        row.link_source, row.confidence, row.evidence, row.creator = (link.link_source, link.confidence,
+                                                                      link.evidence, link.creator)
+        row.status, row.active = link.status.value, True
+        row.stale_reason, row.stale_evidence_hash = link.stale_reason, link.stale_evidence_hash
+
+
+def evidence_hashes(session: Session, project_id: str) -> dict[str, str | None]:
+    return {a.artifact_key: a.content_hash for a in session.scalars(
+        select(ArtifactRow).where(ArtifactRow.project_id == project_id))}
 
 
 def persist_findings(session: Session, project_id: str, run_id: int, findings: list[Finding]) -> None:
@@ -252,6 +313,48 @@ def persist_quality(session: Session, project_id: str, run_id: int, results: lis
         row.issues = [vars(i) for i in q.issues]
         row.questions, row.suggested_rewrite, row.sources = list(q.questions), q.suggested_rewrite, list(q.sources)
         row.created_at = utcnow()
+
+
+def add_findings(session: Session, project_id: str, findings: list[Finding], run_id: int | None = None) -> None:
+    """Upsert findings without deactivating any others."""
+    existing = {r.finding_id: r for r in session.scalars(select(FindingRow).where(FindingRow.project_id == project_id))}
+    for f in findings:
+        row = existing.get(f.finding_id)
+        if row is None:
+            row = FindingRow(project_id=project_id, finding_id=f.finding_id, status=f.status)
+            session.add(row)
+            existing[f.finding_id] = row
+        row.run_id, row.kind, row.message, row.severity = run_id, f.kind, f.message, f.severity.value
+        row.artifact_ids, row.evidence, row.confidence, row.active = list(f.artifact_ids), f.evidence, f.confidence, True
+
+
+# ----------------------------------------------------------------------------- approvals
+
+
+def approvals_for(session: Session, project_id: str, requirement_id: str | None = None) -> list[ApprovalRow]:
+    q = select(ApprovalRow).where(ApprovalRow.project_id == project_id)
+    if requirement_id:
+        q = q.where(ApprovalRow.artifact_id == requirement_id)
+    return list(session.scalars(q.order_by(ApprovalRow.id)))
+
+
+def record_approval(session: Session, project_id: str, row: RequirementVersionRow, actor: str, role: str,
+                    decision: str, comment: str | None) -> ApprovalRow:
+    """A HUMAN approval or rejection of one requirement version (and its criteria), bound to its content hash."""
+    before = {"review_status": row.review_status}
+    status = ReviewStatus.APPROVED.value if decision == "approved" else ReviewStatus.REJECTED.value
+    row.review_status = status
+    for c in row.criteria:
+        c.review_status = status
+    approval = ApprovalRow(project_id=project_id, artifact_id=row.requirement_id, artifact_version=row.version,
+                           approved_hash=row.content_hash, approver=actor, role=role, decision=decision,
+                           comment=comment, decided_at=utcnow())
+    session.add(approval)
+    audit(session, project_id, actor, f"requirement-{'approve' if decision == 'approved' else 'reject'}",
+          "requirement", f"{row.requirement_id} v{row.version}", before=before,
+          after={"review_status": status, "content_hash": row.content_hash, "role": role}, comment=comment)
+    session.flush()
+    return approval
 
 
 def finish_run(run: Run, summary: dict, status: str = "completed") -> None:
@@ -303,6 +406,10 @@ def project_graph(session: Session, project_id: str, store: GraphStore) -> Graph
     for a in session.scalars(select(ArtifactRow).where(ArtifactRow.project_id == project_id)):
         model_cls, _, loader = ARTIFACT_TYPES[a.artifact_type]
         loader(store, model_cls.model_validate(a.payload))
+    for a in approvals_for(session, project_id):
+        m.load_approval(store, {"id": a.id, "artifact_id": a.artifact_id, "artifact_version": a.artifact_version,
+                                "approved_hash": a.approved_hash, "approver": a.approver, "role": a.role,
+                                "decision": a.decision, "decided_at": a.decided_at, "comment": a.comment})
     for link in session.scalars(select(TraceLinkRow).where(TraceLinkRow.project_id == project_id,
                                                            TraceLinkRow.active.is_(True))):
         if store.get_node(link.src_key) is None or store.get_node(link.dst_key) is None:
@@ -311,7 +418,7 @@ def project_graph(session: Session, project_id: str, store: GraphStore) -> Graph
             "link_id": link.id, "link_source": link.link_source, "confidence": link.confidence,
             "evidence": link.evidence, "status": link.status, "creator": link.creator,
             "human_decision": link.human_decision, "decided_by": link.decided_by,
-            "created_at": link.created_at, "verified_at": link.verified_at})
+            "created_at": link.created_at, "verified_at": link.verified_at, "stale_reason": link.stale_reason})
     return store
 
 

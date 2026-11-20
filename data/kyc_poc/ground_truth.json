@@ -21,8 +21,18 @@
       "req_type": "security",
       "quote": "The customer must be authenticated with an active online-banking session before the upload page is shown.",
       "acceptance_criteria": [
-        {"id": "AC-010-01", "line": 39, "kind": "positive", "text": "An authenticated customer can open the upload page."},
-        {"id": "AC-010-02", "line": 40, "kind": "negative", "text": "An unauthenticated request to the upload endpoint returns HTTP 401."}
+        {
+          "id": "AC-010-01",
+          "line": 39,
+          "kind": "positive",
+          "text": "An authenticated customer can open the upload page."
+        },
+        {
+          "id": "AC-010-02",
+          "line": 40,
+          "kind": "negative",
+          "text": "An unauthenticated request to the upload endpoint returns HTTP 401."
+        }
       ]
     },
     {
@@ -34,7 +44,12 @@
       "req_type": "functional",
       "quote": "The customer shall select a document category, either Proof of Identity or Proof of Address, before uploading a file.",
       "acceptance_criteria": [
-        {"id": "AC-011-01", "line": 49, "kind": "negative", "text": "An upload request without a document category is rejected with HTTP 400."}
+        {
+          "id": "AC-011-01",
+          "line": 49,
+          "kind": "negative",
+          "text": "An upload request without a document category is rejected with HTTP 400."
+        }
       ]
     },
     {
@@ -46,10 +61,30 @@
       "req_type": "functional",
       "quote": "The customer shall upload KYC documents in PDF format with a maximum file size of 5 MB per file.",
       "acceptance_criteria": [
-        {"id": "AC-014-01", "line": 58, "kind": "boundary", "text": "A valid PDF smaller than or equal to 5 MB is accepted."},
-        {"id": "AC-014-02", "line": 59, "kind": "negative", "text": "A PDF larger than 5 MB is rejected."},
-        {"id": "AC-014-03", "line": 60, "kind": "negative", "text": "A non-PDF document is rejected."},
-        {"id": "AC-014-04", "line": 61, "kind": "negative", "text": "A rejected upload returns a clear validation message stating the reason."}
+        {
+          "id": "AC-014-01",
+          "line": 58,
+          "kind": "boundary",
+          "text": "A valid PDF smaller than or equal to 5 MB is accepted."
+        },
+        {
+          "id": "AC-014-02",
+          "line": 59,
+          "kind": "negative",
+          "text": "A PDF larger than 5 MB is rejected."
+        },
+        {
+          "id": "AC-014-03",
+          "line": 60,
+          "kind": "negative",
+          "text": "A non-PDF document is rejected."
+        },
+        {
+          "id": "AC-014-04",
+          "line": 61,
+          "kind": "negative",
+          "text": "A rejected upload returns a clear validation message stating the reason."
+        }
       ]
     },
     {
@@ -61,8 +96,18 @@
       "req_type": "security",
       "quote": "Every uploaded document must be scanned for malware before it is written to document storage.",
       "acceptance_criteria": [
-        {"id": "AC-015-01", "line": 70, "kind": "positive", "text": "A clean document is stored after a successful scan."},
-        {"id": "AC-015-02", "line": 71, "kind": "negative", "text": "An infected document is rejected and is never written to storage."}
+        {
+          "id": "AC-015-01",
+          "line": 70,
+          "kind": "positive",
+          "text": "A clean document is stored after a successful scan."
+        },
+        {
+          "id": "AC-015-02",
+          "line": 71,
+          "kind": "negative",
+          "text": "An infected document is rejected and is never written to storage."
+        }
       ]
     },
     {
@@ -74,7 +119,12 @@
       "req_type": "security",
       "quote": "Stored KYC documents must be encrypted at rest using AES-256.",
       "acceptance_criteria": [
-        {"id": "AC-016-01", "line": 79, "kind": "positive", "text": "Every stored document object has AES-256 server-side encryption enabled."}
+        {
+          "id": "AC-016-01",
+          "line": 79,
+          "kind": "positive",
+          "text": "Every stored document object has AES-256 server-side encryption enabled."
+        }
       ]
     },
     {
@@ -96,8 +146,18 @@
       "req_type": "functional",
       "quote": "The customer shall receive an email notification confirming receipt of each successfully uploaded document within 5 minutes.",
       "acceptance_criteria": [
-        {"id": "AC-018-01", "line": 93, "kind": "positive", "text": "A confirmation email is queued for every successful upload."},
-        {"id": "AC-018-02", "line": 94, "kind": "boundary", "text": "The confirmation email is sent within 5 minutes of the upload completing."}
+        {
+          "id": "AC-018-01",
+          "line": 93,
+          "kind": "positive",
+          "text": "A confirmation email is queued for every successful upload."
+        },
+        {
+          "id": "AC-018-02",
+          "line": 94,
+          "kind": "boundary",
+          "text": "The confirmation email is sent within 5 minutes of the upload completing."
+        }
       ]
     },
     {
@@ -109,7 +169,12 @@
       "req_type": "functional",
       "quote": "The system shall record an audit event for every upload attempt, including the customer reference, timestamp, file hash and validation outcome.",
       "acceptance_criteria": [
-        {"id": "AC-019-01", "line": 103, "kind": "positive", "text": "Each accepted or rejected upload attempt produces exactly one audit event."}
+        {
+          "id": "AC-019-01",
+          "line": 103,
+          "kind": "positive",
+          "text": "Each accepted or rejected upload attempt produces exactly one audit event."
+        }
       ]
     },
     {
@@ -145,56 +210,168 @@
   "quality_issues": [
     {
       "requirement": "REQ-017",
-      "issues": ["vague-term", "missing-threshold", "no-acceptance-criteria"],
+      "issues": [
+        "vague-term",
+        "missing-threshold",
+        "no-acceptance-criteria"
+      ],
       "note": "'quickly' is not measurable; no threshold or failure condition."
     },
     {
       "requirement": "REQ-019",
-      "issues": ["multiple-behaviours"],
+      "issues": [
+        "multiple-behaviours"
+      ],
       "optional": true,
       "note": "Records four data items in one statement; acceptable but flagged as non-atomic is reasonable (advisory)."
     }
   ],
-  "requirements_without_source_acs": ["REQ-017", "REQ-X-b30503c8", "REQ-X-7fc83c5d"],
+  "requirements_without_source_acs": [
+    "REQ-017",
+    "REQ-X-b30503c8",
+    "REQ-X-7fc83c5d"
+  ],
   "repository": "repo",
   "hve_tasks": {
     "HVE-TASK-007": {
       "slug": "kyc-upload-validation",
-      "artifacts": ["research", "plan", "changes", "review"],
-      "requirements": ["REQ-011", "REQ-014", "REQ-015", "REQ-016"],
+      "artifacts": [
+        "research",
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-011",
+        "REQ-014",
+        "REQ-015",
+        "REQ-016"
+      ],
       "review_outcome": "Defects found",
-      "planned_not_changed": ["api/openapi.yaml"]
+      "planned_not_changed": [
+        "api/openapi.yaml"
+      ]
     },
     "HVE-TASK-008": {
       "slug": "kyc-upload-access-audit",
-      "artifacts": ["plan", "changes", "review"],
-      "requirements": ["REQ-010", "REQ-019", "REQ-X-7fc83c5d"],
-      "requirements_without_id_in_plan": ["REQ-X-7fc83c5d"],
+      "artifacts": [
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-010",
+        "REQ-019",
+        "REQ-X-7fc83c5d"
+      ],
+      "requirements_without_id_in_plan": [
+        "REQ-X-7fc83c5d"
+      ],
       "review_outcome": "Conformant"
     }
   },
   "review_findings": {
-    "HVE-TASK-007:RV-001": {"severity": "high", "requirements": ["REQ-015"]},
-    "HVE-TASK-007:RV-002": {"severity": "low", "requirements": ["REQ-014"]}
+    "HVE-TASK-007:RV-001": {
+      "severity": "high",
+      "requirements": [
+        "REQ-015"
+      ]
+    },
+    "HVE-TASK-007:RV-002": {
+      "severity": "low",
+      "requirements": [
+        "REQ-014"
+      ]
+    }
   },
   "tests": {
-    "tests/test_upload_validator.py::test_valid_pdf_accepted": {"criteria": ["AC-014-01"], "declared": true},
-    "tests/test_upload_validator.py::test_pdf_at_exact_limit_accepted": {"criteria": ["AC-014-01"], "declared": false},
-    "tests/test_upload_validator.py::test_oversized_pdf_rejected": {"criteria": ["AC-014-02"], "declared": false},
-    "tests/test_upload_validator.py::test_non_pdf_rejected": {"criteria": ["AC-014-03"], "declared": true},
-    "tests/test_upload_validator.py::test_rejection_message_states_reason": {"criteria": ["AC-014-04"], "declared": false},
-    "tests/test_upload_validator.py::test_filename_sanitized": {"criteria": [], "declared": false},
-    "tests/test_api.py::test_authenticated_customer_can_open_upload_page": {"criteria": ["AC-010-01"], "declared": false},
-    "tests/test_api.py::test_unauthenticated_upload_returns_401": {"criteria": ["AC-010-02"], "declared": true},
-    "tests/test_api.py::test_missing_category_rejected_with_400": {"criteria": ["AC-011-01"], "declared": true},
-    "tests/test_api.py::test_each_upload_attempt_audited_once": {"criteria": ["AC-019-01"], "declared": false},
-    "tests/test_scanner_storage.py::test_clean_document_stored_after_scan": {"criteria": ["AC-015-01"], "declared": true},
-    "tests/test_scanner_storage.py::test_infected_document_never_stored": {"criteria": ["AC-015-02"], "declared": true},
-    "tests/test_scanner_storage.py::test_stored_object_encrypted_aes256": {"criteria": ["AC-016-01"], "declared": true}
+    "tests/test_upload_validator.py::test_valid_pdf_accepted": {
+      "criteria": [
+        "AC-014-01"
+      ],
+      "declared": true
+    },
+    "tests/test_upload_validator.py::test_pdf_at_exact_limit_accepted": {
+      "criteria": [
+        "AC-014-01"
+      ],
+      "declared": false
+    },
+    "tests/test_upload_validator.py::test_oversized_pdf_rejected": {
+      "criteria": [
+        "AC-014-02"
+      ],
+      "declared": false
+    },
+    "tests/test_upload_validator.py::test_non_pdf_rejected": {
+      "criteria": [
+        "AC-014-03"
+      ],
+      "declared": true
+    },
+    "tests/test_upload_validator.py::test_rejection_message_states_reason": {
+      "criteria": [
+        "AC-014-04"
+      ],
+      "declared": false
+    },
+    "tests/test_upload_validator.py::test_filename_sanitized": {
+      "criteria": [],
+      "declared": false
+    },
+    "tests/test_api.py::test_authenticated_customer_can_open_upload_page": {
+      "criteria": [
+        "AC-010-01"
+      ],
+      "declared": false
+    },
+    "tests/test_api.py::test_unauthenticated_upload_returns_401": {
+      "criteria": [
+        "AC-010-02"
+      ],
+      "declared": true
+    },
+    "tests/test_api.py::test_missing_category_rejected_with_400": {
+      "criteria": [
+        "AC-011-01"
+      ],
+      "declared": true
+    },
+    "tests/test_api.py::test_each_upload_attempt_audited_once": {
+      "criteria": [
+        "AC-019-01"
+      ],
+      "declared": false
+    },
+    "tests/test_scanner_storage.py::test_clean_document_stored_after_scan": {
+      "criteria": [
+        "AC-015-01"
+      ],
+      "declared": true
+    },
+    "tests/test_scanner_storage.py::test_infected_document_never_stored": {
+      "criteria": [
+        "AC-015-02"
+      ],
+      "declared": true
+    },
+    "tests/test_scanner_storage.py::test_stored_object_encrypted_aes256": {
+      "criteria": [
+        "AC-016-01"
+      ],
+      "declared": true
+    }
   },
-  "failing_tests": ["tests/test_scanner_storage.py::test_infected_document_never_stored"],
-  "orphan_tests": ["tests/test_upload_validator.py::test_filename_sanitized"],
-  "missing_tests": ["AC-018-01", "AC-018-02"],
+  "failing_tests": [
+    "tests/test_scanner_storage.py::test_infected_document_never_stored"
+  ],
+  "orphan_tests": [
+    "tests/test_upload_validator.py::test_filename_sanitized"
+  ],
+  "missing_tests": [
+    "AC-018-01",
+    "AC-018-02"
+  ],
   "missing_tests_note": "Source criteria with no test. Generated (ai-proposed) criteria are excluded until a human approves them.",
   "inconsistencies": [
     {
@@ -217,6 +394,177 @@
       "artifact": "frontend/upload_form.js",
       "detail": "MAX_FILE_SIZE = 5000000 is a decimal 5 MB; BRD glossary defines MB as 1,048,576 bytes.",
       "optional": true
+    }
+  ],
+  "change_scenarios": [
+    {
+      "change_request": "change_requests/CR-002.md",
+      "requirement": "REQ-014",
+      "from_version": 1,
+      "to_version": 2,
+      "criteria_modified": [
+        "AC-014-01",
+        "AC-014-02",
+        "AC-014-03"
+      ],
+      "criteria_unchanged": [
+        "AC-014-04"
+      ],
+      "constraint_changes": {
+        "max-size": [
+          "5 MB",
+          "10 MB"
+        ],
+        "file-types": [
+          [
+            "pdf"
+          ],
+          [
+            "jpg",
+            "pdf",
+            "png"
+          ]
+        ]
+      },
+      "stale_approvals": [
+        {
+          "requirement": "REQ-014",
+          "version": 1,
+          "reason": "approved v1 content hash differs from v2"
+        }
+      ],
+      "expected_impact": [
+        {
+          "label": "Approval",
+          "match": "REQ-014 v1",
+          "category": "direct",
+          "why": "v1 approval no longer covers v2"
+        },
+        {
+          "label": "HVETask",
+          "match": "HVE-TASK-007",
+          "category": "direct",
+          "why": "implemented REQ-014 v1"
+        },
+        {
+          "label": "Source",
+          "match": "brd/KYC_BRD_v1.md",
+          "category": "direct",
+          "why": "BRD states the old wording"
+        },
+        {
+          "label": "ReviewFinding",
+          "match": "RV-002",
+          "category": "direct",
+          "why": "OpenAPI size finding must be re-assessed (10 MB now matches)"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_valid_pdf_accepted",
+          "category": "direct",
+          "why": "verifies changed AC-014-01"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_non_pdf_rejected",
+          "category": "direct",
+          "why": "uses JPG as the invalid type; JPG is now allowed"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_pdf_at_exact_limit_accepted",
+          "category": "possible",
+          "why": "boundary at the old limit"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_oversized_pdf_rejected",
+          "category": "possible",
+          "why": "hard-codes 5 * MB + 1"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_rejection_message_states_reason",
+          "category": "possible",
+          "why": "uses PNG as the rejected type; PNG is now allowed"
+        },
+        {
+          "label": "PlanStep",
+          "match": "HVE-TASK-007 P01-T01",
+          "category": "indirect",
+          "why": "plan step for type and size limits"
+        },
+        {
+          "label": "PlanStep",
+          "match": "HVE-TASK-007 P01-T02",
+          "category": "indirect",
+          "why": "rejection messages mention the limits"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/kyc/config.py",
+          "category": "indirect",
+          "why": "MAX_UPLOAD_SIZE_BYTES and allowed types"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/kyc/upload_validator.py",
+          "category": "indirect",
+          "why": "validation and message text"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "api/openapi.yaml",
+          "category": "possible",
+          "why": "contract media type is PDF only"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "frontend/upload_form.js",
+          "category": "possible",
+          "why": "client-side size and accept list"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/kyc/scanner.py",
+          "category": "possible",
+          "why": "malware scanning must handle JPG/PNG"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/kyc/api.py",
+          "category": "possible",
+          "why": "upload handler passes new content types"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/kyc/storage.py",
+          "category": "possible",
+          "why": "storage estimates for larger files"
+        }
+      ],
+      "not_impacted": [
+        "test_filename_sanitized",
+        "test_missing_category_rejected_with_400",
+        "test_unauthenticated_upload_returns_401",
+        "test_clean_document_stored_after_scan",
+        "test_stored_object_encrypted_aes256",
+        "src/kyc/audit.py",
+        "HVE-TASK-008"
+      ],
+      "contradictions_after_change": {
+        "api/openapi.yaml": [
+          "file-types"
+        ],
+        "frontend/upload_form.js": [
+          "file-types",
+          "max-size"
+        ],
+        "src/kyc/config.py": [
+          "file-types",
+          "max-size"
+        ]
+      }
     }
   ]
 }

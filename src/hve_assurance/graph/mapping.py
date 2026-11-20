@@ -50,7 +50,7 @@ def pointer_props(p: SourcePointer | None) -> dict:
 def link_props(link: TraceLink) -> dict:
     return {"link_source": link.link_source, "confidence": link.confidence, "evidence": link.evidence,
             "status": link.status, "creator": link.creator, "created_at": link.created_at,
-            "verified_at": link.verified_at}
+            "verified_at": link.verified_at, "stale_reason": link.stale_reason}
 
 
 def add_link(store: GraphStore, link: TraceLink) -> None:
@@ -159,6 +159,21 @@ def load_execution(store: GraphStore, e) -> str:  # e: TestExecution
     return e.id
 
 
+def approval_key(approval_id: int | str) -> str:
+    return f"APR:{approval_id}"
+
+
+def load_approval(store: GraphStore, a: dict) -> str | None:
+    """a: approval row as dict (id, artifact_id, artifact_version, approved_hash, approver, role, decision, decided_at)."""
+    k = approval_key(a["id"])
+    store.upsert_node(k, "Approval", {key: a.get(key) for key in (
+        "artifact_id", "artifact_version", "approved_hash", "approver", "role", "decision", "decided_at", "comment")})
+    target = f"{a['artifact_id']}@v{a['artifact_version']}"
+    if store.get_node(target) is not None:
+        store.upsert_edge(k, target, APPROVES, {"status": "verified", "link_source": "human", "creator": a.get("approver")})
+    return k
+
+
 def load_review_finding(store: GraphStore, rf) -> str:  # rf: ReviewFinding
     k = review_key(rf.id)
     store.upsert_node(k, "ReviewFinding", {
@@ -171,3 +186,29 @@ def load_review_finding(store: GraphStore, rf) -> str:  # rf: ReviewFinding
 def current_requirements(store: GraphStore) -> list[dict]:
     reqs = [n for n in store.nodes("Requirement") if n.get("is_current")]
     return sorted(reqs, key=lambda n: n["requirement_id"])
+
+
+def node_title(node: dict) -> str:
+    """Short human-readable title of a graph node."""
+    label = node["label"]
+    if label == "Requirement":
+        return f"{node['requirement_id']} v{node['version']}"
+    if label == "AcceptanceCriterion":
+        return node["criterion_id"]
+    if label == "HVETask":
+        return node["task_id"]
+    if label == "PlanStep":
+        return f"{node['task_id']} {node['step_id']}"
+    if label == "CodeArtifact":
+        return node["path"]
+    if label == "TestCase":
+        return node["name"]
+    if label == "TestExecution":
+        return f"{node['outcome']}"
+    if label == "ReviewFinding":
+        return node["finding_id"]
+    if label == "Source":
+        return node["document"]
+    if label == "Approval":
+        return f"{node.get('artifact_id')} v{node.get('artifact_version')} approval by {node.get('approver')}"
+    return node["key"]

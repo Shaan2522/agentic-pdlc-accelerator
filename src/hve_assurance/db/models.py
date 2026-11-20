@@ -143,6 +143,8 @@ class TraceLinkRow(Base):
     human_decision: Mapped[str | None] = mapped_column(String(16))   # confirmed | rejected (sticky)
     decided_by: Mapped[str | None] = mapped_column(String(100))
     active: Mapped[bool] = mapped_column(Boolean, default=True)       # false when no longer produced
+    stale_reason: Mapped[str | None] = mapped_column(Text)
+    stale_evidence_hash: Mapped[str | None] = mapped_column(String(80))   # evidence hash when it went stale
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -183,6 +185,76 @@ class QualityAssessmentRow(Base):
     questions: Mapped[list] = mapped_column(JSONType, default=list)
     suggested_rewrite: Mapped[str | None] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSONType, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApprovalRow(Base):
+    """Human approval bound to requirement ID + version + content hash + approver + role + time (Feature 14)."""
+
+    __tablename__ = "approvals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    artifact_id: Mapped[str] = mapped_column(String(64), index=True)
+    artifact_version: Mapped[int] = mapped_column(Integer)
+    approved_hash: Mapped[str] = mapped_column(String(80))
+    approver: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(48))
+    decision: Mapped[str] = mapped_column(String(16))          # approved | rejected
+    comment: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChangeRequestRow(Base):
+    __tablename__ = "change_requests"
+    __table_args__ = (UniqueConstraint("project_id", "cr_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    cr_id: Mapped[str] = mapped_column(String(64))
+    requirement_id: Mapped[str] = mapped_column(String(64))
+    from_version: Mapped[int] = mapped_column(Integer)
+    to_version: Mapped[int] = mapped_column(Integer)
+    document_path: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(80))
+    payload: Mapped[dict] = mapped_column(JSONType)                     # parsed CR + diff
+    impact_summary: Mapped[str] = mapped_column(Text)
+    applied_by: Mapped[str] = mapped_column(String(100))
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    provider: Mapped[str] = mapped_column(String(32))
+
+
+class ImpactItemRow(Base):
+    __tablename__ = "impact_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    change_request_id: Mapped[int] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"), index=True)
+    artifact_key: Mapped[str] = mapped_column(String(300))
+    label: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(16))
+    confidence: Mapped[float] = mapped_column(Float)
+    rank: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[list] = mapped_column(JSONType, default=list)
+    paths: Mapped[list] = mapped_column(JSONType, default=list)
+    recommended_action: Mapped[str] = mapped_column(Text)
+    reviewer: Mapped[str] = mapped_column(String(64))
+    explanation: Mapped[str | None] = mapped_column(Text)
+    explanation_source: Mapped[str | None] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")  # proposed | confirmed | not-affected
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChangePackageRow(Base):
+    __tablename__ = "change_packages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    change_request_id: Mapped[int] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"), index=True)
+    payload: Mapped[dict] = mapped_column(JSONType)
+    markdown: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

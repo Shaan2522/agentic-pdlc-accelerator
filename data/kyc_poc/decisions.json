@@ -1,0 +1,9 @@
+{
+  "_note": "Scripted HUMAN reviewer decisions used only by the CLI demo (`hve-assurance demo`) so the end-to-end scenario can show approved requirements and a stale approval without a UI. The system never approves anything by itself; in the web app these decisions are made by people and written to the audit log.",
+  "approvals": [
+    {"requirement_id": "REQ-011", "version": 1, "approver": "demo.product-owner", "role": "product-owner", "decision": "approved"},
+    {"requirement_id": "REQ-014", "version": 1, "approver": "demo.product-owner", "role": "product-owner", "decision": "approved"},
+    {"requirement_id": "REQ-016", "version": 1, "approver": "demo.product-owner", "role": "product-owner", "decision": "approved"}
+  ],
+  "change_requests": ["change_requests/CR-002.md"]
+}

@@ -127,6 +127,10 @@ class OfflineProvider:
         """No AI review offline; the deterministic rules in assurance.quality always run."""
         return []
 
+    def explain_impact(self, change: str, items: list[LinkText]) -> dict[str, str]:
+        """No AI explanation offline; impact items carry their deterministic evidence."""
+        return {}
+
     # ------------------------------------------------------------------ link recommendation
     def recommend_links(self, sources: list[LinkText], targets: list[LinkText], purpose: str) -> list[CandidateLink]:
         """IDF-weighted token overlap; best target per source above a threshold."""

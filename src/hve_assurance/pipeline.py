@@ -14,6 +14,12 @@ from hve_assurance.ai.extraction import ExtractionResult, extract_requirements
 from hve_assurance.ai.linking import EvidenceBundle, LinkingResult, build_links
 from hve_assurance.ai.llm import LLMProvider
 from hve_assurance.assurance import quality, rtm
+from hve_assurance.assurance.change_package import build_package, render_markdown
+from hve_assurance.assurance.impact import ImpactReport, analyse_impact
+from hve_assurance.assurance.versioning import ChangeDiff, apply_change_request
+from hve_assurance.hashing import hash_requirement_version
+from hve_assurance.ingest.cr_parser import ParsedChangeRequest, parse_change_request
+from hve_assurance.models import RequirementVersion, ReviewStatus
 from hve_assurance.assurance.contradictions import check_consistency, extract_constraints
 from hve_assurance.assurance.coverage import coverage_report
 from hve_assurance.config import REPO_ROOT
@@ -41,6 +47,7 @@ class AssuranceRun:
     linking: LinkingResult = field(default_factory=LinkingResult)
     findings: list[Finding] = field(default_factory=list)
     quality: list[quality.QualityResult] = field(default_factory=list)
+    changes: list = field(default_factory=list)
     rtm_rows: list[rtm.RTMRow] = field(default_factory=list)
     summaries: list[rtm.RequirementSummary] = field(default_factory=list)
     outputs: dict[str, Path] = field(default_factory=dict)
@@ -144,6 +151,55 @@ def analyse(run: AssuranceRun, provider: LLMProvider) -> AssuranceRun:
     return run
 
 
+@dataclass
+class ChangeResult:
+    cr: ParsedChangeRequest
+    old: RequirementVersion
+    new: RequirementVersion
+    diff: ChangeDiff
+    impact: ImpactReport
+    package: dict
+    markdown: str
+    contradictions: list[Finding]
+
+
+def record_approval(store: GraphStore, rv: RequirementVersion, approver: str, role: str, decision: str,
+                    approval_id: int | str) -> None:
+    """Graph-side effect of a HUMAN approval decision (the API persists it; the CLI demo replays scripted ones)."""
+    mapping.load_approval(store, {"id": approval_id, "artifact_id": rv.id, "artifact_version": rv.version,
+                                  "approved_hash": rv.content_hash or hash_requirement_version(rv),
+                                  "approver": approver, "role": role, "decision": decision})
+    status = ReviewStatus.APPROVED if decision == "approved" else ReviewStatus.REJECTED
+    rv.review_status = status
+    for ac in rv.acceptance_criteria:
+        ac.review_status = status
+    mapping.load_requirement(store, rv, is_current=True)
+
+
+def apply_change(run: AssuranceRun, store: GraphStore, cr_path: Path, provider: LLMProvider) -> ChangeResult:
+    """Apply a change request in the graph: new version, superseded old version, impact, stale evidence, package."""
+    cr = parse_change_request(cr_path, run.dataset)
+    old = next((r for r in run.extraction.requirements if r.id == cr.requirement_id), None)
+    if old is None:
+        raise ValueError(f"{cr.cr_id}: requirement {cr.requirement_id} not found")
+    new, diff = apply_change_request(old, cr)
+    constraints = extract_constraints(run.repo, run.scan) if run.repo else []
+    impact = analyse_impact(store, diff, constraints, provider)
+
+    old.review_status = ReviewStatus.SUPERSEDED
+    mapping.load_requirement(store, old, is_current=False)
+    mapping.load_requirement(store, new, is_current=True)
+    for link in impact.carried_links:
+        if store.get_node(link.source_id) and store.get_node(link.target_id):
+            mapping.add_link(store, link)
+    run.extraction.requirements = [new if r.id == new.id else r for r in run.extraction.requirements]
+    contradictions = check_consistency([new], constraints, [])
+    run.findings = [f for f in run.findings if not (f.kind in ("contradiction", "unit-ambiguity")
+                                                     and new.id in f.artifact_ids)] + contradictions
+    package = build_package(cr, old, new, impact, [f.message for f in contradictions if f.kind == "contradiction"])
+    return ChangeResult(cr, old, new, diff, impact, package, render_markdown(package), contradictions)
+
+
 def _dump(path: Path, items: list) -> Path:
     path.write_text(json.dumps([i.model_dump(mode="json") for i in items], indent=2, ensure_ascii=False),
                     encoding="utf-8")
@@ -172,9 +228,38 @@ def build_outputs(run: AssuranceRun, store: GraphStore, out_dir: Path) -> Assura
 
 
 def run_demo(dataset: Path, out_dir: Path, provider: LLMProvider, store: GraphStore,
-             project_id: str = "KYC-POC", repo: Path | None = None) -> AssuranceRun:
+             project_id: str = "KYC-POC", repo: Path | None = None, with_change: bool = True) -> AssuranceRun:
+    """Spec §15 scenario. With ``with_change``: replay the dataset's scripted human approvals, write the
+    baseline RTM to ``out/before-change/``, then apply the change requests and write impact + packages."""
     store.clear()
     run = ingest_and_extract(dataset, provider, store, project_id)
     ingest_repository(run, resolve_repo(dataset, repo), provider, store, project_id)
     analyse(run, provider)
+    decisions_path = dataset / "decisions.json"
+    if not with_change or not decisions_path.exists():
+        return build_outputs(run, store, out_dir)
+
+    decisions = json.loads(decisions_path.read_text(encoding="utf-8"))
+    by_id = {r.id: r for r in run.extraction.requirements}
+    for n, a in enumerate(decisions.get("approvals", []), 1):
+        rv = by_id.get(a["requirement_id"])
+        if rv is not None and rv.version == a["version"]:
+            record_approval(store, rv, a["approver"], a["role"], a["decision"], f"demo-{n}")
+    build_outputs(run, store, out_dir / "before-change")
+
+    change_dir = out_dir / "change"
+    change_dir.mkdir(parents=True, exist_ok=True)
+    for rel in decisions.get("change_requests", []):
+        result = apply_change(run, store, dataset / rel, provider)
+        cid = result.cr.cr_id
+        (change_dir / f"{cid}-impact.json").write_text(json.dumps(
+            {"summary": result.impact.summary, "diff": result.diff.as_dict(),
+             "items": [i.as_dict() for i in result.impact.items],
+             "stale_approvals": result.impact.stale_approvals}, indent=2, ensure_ascii=False), encoding="utf-8")
+        (change_dir / f"{cid}-package.json").write_text(json.dumps(result.package, indent=2, ensure_ascii=False),
+                                                       encoding="utf-8")
+        (change_dir / f"{cid}-package.md").write_text(result.markdown, encoding="utf-8")
+        run.outputs[f"{cid}-impact"] = change_dir / f"{cid}-impact.json"
+        run.outputs[f"{cid}-package"] = change_dir / f"{cid}-package.md"
+        run.changes.append(result)
     return build_outputs(run, store, out_dir)

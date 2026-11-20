@@ -26,6 +26,7 @@ from hve_assurance.ai.schemas import (
     CandidateLink,
     CriteriaOutput,
     ExtractionOutput,
+    ImpactExplanationOutput,
     LinkOutput,
     LinkText,
     QualityOutput,
@@ -154,6 +155,15 @@ class OpenAICompatibleProvider:
         out = self.structured(QualityOutput, prompts.QUALITY.format(
             items="\n".join(f"- {i.id}: {i.text}" for i in items)), "quality review")
         return out.reviews if out else []
+
+    def explain_impact(self, change: str, items: list[LinkText]) -> dict[str, str]:
+        if not items:
+            return {}
+        listing = "\n".join(f"- {i.id}: {i.text}" for i in items)
+        out = self.structured(ImpactExplanationOutput, prompts.EXPLAIN_IMPACT.format(change=change, items=listing),
+                              "impact explanation")
+        keys = {i.id for i in items}
+        return {e.key: e.explanation for e in (out.explanations if out else []) if e.key in keys}
 
 
 def _retry_after(exc: Exception) -> float:

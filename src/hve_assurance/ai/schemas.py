@@ -81,3 +81,12 @@ class QualityReview(BaseModel):
 
 class QualityOutput(BaseModel):
     reviews: list[QualityReview] = Field(default_factory=list)
+
+
+class ImpactExplanation(BaseModel):
+    key: str = Field(description="Exactly one of the given item keys")
+    explanation: str = Field(description="One or two sentences: why this artifact may need to change")
+
+
+class ImpactExplanationOutput(BaseModel):
+    explanations: list[ImpactExplanation] = Field(default_factory=list)
