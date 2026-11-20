@@ -76,6 +76,10 @@ def demo(
                f"(generated: {sum(1 for r in reqs for a in r.acceptance_criteria if a.origin == 'generated')})")
     counts = {s: sum(1 for x in run.summaries if x.assurance_status.value == s) for s in ("green", "amber", "red")}
     typer.echo(f"RTM: green={counts['green']} amber={counts['amber']} red={counts['red']}")
+    for a in run.agent_runs:
+        added = (a.output or {}).get("added", [])
+        typer.echo(f"Agent {a.agent} [{a.brain}]: {a.status}, {a.tool_calls} tool calls, "
+                   f"proposed {len(added)}" + (f" ({', '.join(added)})" if added else ""))
     typer.echo(f"Findings: {len(run.findings)}")
     for name, path in run.outputs.items():
         typer.echo(f"  {name}: {path}")

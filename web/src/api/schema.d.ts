@@ -57,6 +57,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Agent Runs */
+        get: operations["list_agent_runs_api_projects__project_id__agent_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/agent-runs/{agent_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Agent Run */
+        get: operations["get_agent_run_api_projects__project_id__agent_runs__agent_run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/dashboard": {
         parameters: {
             query?: never;
@@ -453,6 +487,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentRunDetail */
+        AgentRunDetail: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: number | null;
+            /** Agent */
+            agent: string;
+            /** Subject */
+            subject: string | null;
+            /** Goal */
+            goal: string;
+            /** Brain */
+            brain: string;
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Tool Calls */
+            tool_calls: number;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Tokens */
+            tokens: number;
+            /** Added */
+            added: string[];
+            /** Notes */
+            notes: string | null;
+            /** Error */
+            error: string | null;
+            /** Steps */
+            steps: components["schemas"]["AgentStepOut"][];
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AgentRunOut */
+        AgentRunOut: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: number | null;
+            /** Agent */
+            agent: string;
+            /** Subject */
+            subject: string | null;
+            /** Goal */
+            goal: string;
+            /** Brain */
+            brain: string;
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Tool Calls */
+            tool_calls: number;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Tokens */
+            tokens: number;
+            /** Added */
+            added: string[];
+            /** Notes */
+            notes: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /** AgentStepOut */
+        AgentStepOut: {
+            /** N */
+            n: number;
+            /** Kind */
+            kind: string;
+            /** Content */
+            content?: string | null;
+            /** Tool */
+            tool?: string | null;
+            /** Args */
+            args?: {
+                [key: string]: unknown;
+            } | null;
+            /** Result */
+            result?: string | null;
+            /**
+             * Ms
+             * @default 0
+             */
+            ms: number;
+        };
         /** ApplyChangeRequest */
         ApplyChangeRequest: {
             /** Path */
@@ -1504,6 +1636,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agent_runs_api_projects__project_id__agent_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_run_api_projects__project_id__agent_runs__agent_run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_run_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunDetail"];
                 };
             };
             /** @description Validation Error */

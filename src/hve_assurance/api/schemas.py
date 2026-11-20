@@ -486,3 +486,37 @@ ProjectOut.model_rebuild()
 SourcePassage.model_rebuild()
 
 RequirementDetail.model_rebuild()
+
+
+class AgentStepOut(BaseModel):
+    n: int
+    kind: str
+    content: str | None = None
+    tool: str | None = None
+    args: dict | None = None
+    result: str | None = None
+    ms: int = 0
+
+
+class AgentRunOut(BaseModel):
+    id: str
+    run_id: int | None
+    agent: str
+    subject: str | None
+    goal: str
+    brain: str
+    status: str
+    started_at: str
+    finished_at: str | None
+    tool_calls: int
+    llm_calls: int
+    cache_hits: int
+    tokens: int
+    added: list[str]
+    notes: str | None
+    error: str | None
+
+
+class AgentRunDetail(AgentRunOut):
+    steps: list[AgentStepOut]
+    output: dict | None

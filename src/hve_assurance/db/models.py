@@ -258,6 +258,30 @@ class ChangePackageRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AgentRunRow(Base):
+    """One bounded agent run: its full reasoning/tool trace and its (validated) submission.
+
+    Agents only propose. What they add (e.g. requirements) is stored through the normal tables as
+    ``proposed-for-review``; this row is the explanation of how it was found."""
+
+    __tablename__ = "agent_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    agent: Mapped[str] = mapped_column(String(64))
+    subject: Mapped[str | None] = mapped_column(Text)
+    goal: Mapped[str] = mapped_column(Text)
+    brain: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(16))
+    steps: Mapped[list] = mapped_column(JSONType, default=list)
+    output: Mapped[dict | None] = mapped_column(JSONType)
+    metrics: Mapped[dict] = mapped_column(JSONType, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
 

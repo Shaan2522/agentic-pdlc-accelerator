@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import logging
 import time
 from pathlib import Path
@@ -149,7 +150,7 @@ class OpenAICompatibleProvider:
         requirements in the first Groq evaluation); small, complete tasks keep recall up. Quotes are still
         verified against the whole document by ai.extraction."""
         merged = ExtractionOutput()
-        for n, chunk in enumerate(document_chunks(document), 1):
+        for n, chunk in enumerate(document_chunks(document, chunk_chars()), 1):
             out = self.structured(ExtractionOutput, prompts.EXTRACT.format(path=document.path, text=chunk),
                                   f"extraction of {document.path} (part {n})")
             if out:
@@ -198,6 +199,15 @@ class OpenAICompatibleProvider:
 
 
 CHUNK_CHARS = 1200
+
+
+def chunk_chars() -> int:
+    """Extraction chunk size. ``HVE_EXTRACTION_CHUNK_CHARS=100000`` reproduces single-call extraction
+    (cheaper, lower recall - the requirements-analyst agent then has to close the gaps)."""
+    try:
+        return max(200, int(os.environ.get("HVE_EXTRACTION_CHUNK_CHARS", CHUNK_CHARS)))
+    except ValueError:
+        return CHUNK_CHARS
 
 
 def document_chunks(document: BRDDocument, max_chars: int = CHUNK_CHARS) -> list[str]:

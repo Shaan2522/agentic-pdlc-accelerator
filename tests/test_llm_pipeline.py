@@ -35,6 +35,11 @@ class LLMLikeClient:
 
     def _create(self, **kw):
         self.requests.append(kw)
+        if kw.get("tools"):                      # an agent turn: nothing more to add -> submit at once
+            call = SimpleNamespace(id="call_1", function=SimpleNamespace(
+                name="submit", arguments=json.dumps({"requirements": [], "notes": "nothing missing"})))
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="", tool_calls=[call]))],
+                                   usage=SimpleNamespace(total_tokens=10))
         schema = kw["response_format"]["json_schema"]["name"]
         prompt = kw["messages"][-1]["content"]
         answer = getattr(self, f"_{schema}")(prompt)
@@ -122,11 +127,13 @@ def test_structured_outputs_requested_strict_and_cached(dataset, tmp_path):
     store = MemoryGraphStore()
     ingest_and_extract(dataset, first, store, "C")
     assert first.calls > 0 and first.cache_hits == 0
-    assert all(r["response_format"]["json_schema"]["strict"] is True for r in client.requests)
+    structured = [r for r in client.requests if "response_format" in r]
+    assert structured and all(r["response_format"]["json_schema"]["strict"] is True for r in structured)
 
     second = OpenAICompatibleProvider(LLMLikeClient(), "openai/gpt-oss-120b", "groq", cache_dir=cache)
     ingest_and_extract(dataset, second, MemoryGraphStore(), "C")
     assert second.calls == 0 and second.cache_hits == first.calls        # unchanged input -> no tokens spent
+    assert [r.status for r in ingest_and_extract(dataset, second, MemoryGraphStore(), "C").agent_runs] == ["completed"]
 
 
 def test_azure_factory_builds_without_network(tmp_path):

@@ -74,6 +74,7 @@ docker compose --env-file .env.docker up -d --build    # app on http://localhost
 | `HVE_LLM_PROVIDER` | `offline` (deterministic rules, no network), `groq` or `azure`. |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Groq OpenAI-compatible API. Default model `openai/gpt-oss-120b`, which supports strict structured outputs. |
 | `AZURE_OPENAI_ENDPOINT` / `_API_KEY` / `_DEPLOYMENT` / `_API_VERSION` | Azure OpenAI. Needs API version ≥ `2024-08-01-preview` and a deployment that supports `json_schema` (gpt-4o 2024-08-06+, gpt-4o-mini, gpt-4.1, o-series). |
+| `HVE_EXTRACTION_CHUNK_CHARS` | LLM extraction chunk size (default 1200 characters, section by section). A large value such as `100000` makes extraction a single call: cheaper, but it misses requirements, which the requirements-analyst agent then has to recover. |
 | `HVE_LLM_CACHE` | `on` (default) caches validated LLM answers in `.workspace/llm-cache`; `off` disables. |
 
 LLM calls use strict `json_schema` output. If the provider rejects that, they fall back to JSON mode, then retry once on a validation error. After that the call records a warning and returns nothing. LLM output is always checked by the same verification as the offline rules.
@@ -158,17 +159,32 @@ The offline results hold without git history (`--repo data/kyc_poc/repo`). The `
   - linking hierarchy;
   - strict-schema adapter.
 - **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
-- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0003`), plus the repository layer.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0004`), plus the repository layer.
 - **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
 - **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
   - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).
   - axe-core WCAG 2.2 AA audit: 0 violations on every page, light and dark.
 - **[data/kyc_poc](data/kyc_poc):** synthetic KYC dataset with seeded defects, and the [ground truth](data/kyc_poc/ground_truth.json). It contains no real PAN, Aadhaar or customer data.
 
+## Agents
+
+Agents investigate and **propose**; they never decide. They run in [src/hve_assurance/agents](src/hve_assurance/agents):
+
+- **Runtime ([runtime.py](src/hve_assurance/agents/runtime.py)):** a bounded loop of reason, call a tool, observe the result, repeat.
+  - Tools are read-only. The final answer is a `submit` call validated by a pydantic model; an invalid submission goes back to the agent with the error.
+  - Budgets: 20 steps and 40 tool calls. A provider outage marks the run `failed` and never breaks ingestion.
+  - Two brains drive the same loop. `LLMBrain` uses real tool calling (Groq now, Azure later); each turn is cached. `ScriptedBrain` is a deterministic offline procedure using the same tools.
+  - Every step is stored in `agent_runs` (migration `0004`) and shown on the **Agent runs** page.
+- **Requirements analyst ([requirements_analyst.py](src/hve_assurance/agents/requirements_analyst.py)):** runs after the first extraction pass, for each document.
+  - Tools: `list_sections`, `read_section`, `completeness_check` (explicit IDs and obligation sentences not yet extracted) and `verify_quote`.
+  - It submits only verbatim passages. The deterministic layer then builds the requirements: it reads the written ID and acceptance criteria from the source, verifies the quote, and stores everything as `proposed-for-review`. Anything unverifiable is labelled `ai-proposed`.
+  - **Live result:** with single-call Groq extraction (`HVE_EXTRACTION_CHUNK_CHARS=100000`), the first pass found 5 of 10 requirements. The Groq agent recovered the other 5 in 14 tool calls, and the result matched the ground truth exactly, including AC-018-01/02 and AC-019-01. In three uncached runs it recovered every missed requirement each time. Twice Groq rejected a malformed `submit`; the error went back to the model, which corrected it.
+- **Planned:** a trace investigator (link assessments and test stubs for untested criteria) and an impact analyst (finds affected artifacts outside the graph). An HVE orchestrator needs a real HVE Core and Copilot setup.
+
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 197 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 209 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:

@@ -432,3 +432,21 @@ def as_dict(row) -> dict:
         v = getattr(row, col.name)
         out[col.name] = v.isoformat() if isinstance(v, datetime) else v
     return out
+
+
+def persist_agent_runs(session: Session, project_id: str, run_id: int | None, agent_runs: list) -> None:
+    """Store agent traces (append-only: a run is never rewritten)."""
+    from datetime import datetime
+
+    from hve_assurance.db.models import AgentRunRow
+
+    for a in agent_runs:
+        if session.get(AgentRunRow, a.id) is not None:
+            continue
+        out = a.output or {}
+        session.add(AgentRunRow(
+            id=a.id, project_id=project_id, run_id=run_id, agent=a.agent, subject=out.get("document") or out.get("subject"),
+            goal=a.goal, brain=a.brain, status=a.status, steps=[st.as_dict() for st in a.steps], output=a.output,
+            metrics={"tool_calls": a.tool_calls, "llm_calls": a.llm_calls, "cache_hits": a.cache_hits, "tokens": a.tokens},
+            error=a.error, started_at=datetime.fromisoformat(a.started_at),
+            finished_at=datetime.fromisoformat(a.finished_at) if a.finished_at else None))

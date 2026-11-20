@@ -31,6 +31,12 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 ## Trust model
 **AI proposes, deterministic evidence verifies, humans approve.**
 
+## Agents (`src/hve_assurance/agents/`)
+- `runtime.py` is a bounded tool loop. Tools are read-only, and the final `submit` is pydantic-validated. `LLMBrain` (Groq/Azure tool calling, cached per turn) and `ScriptedBrain` (deterministic offline policy) drive the same tools.
+- Tool parameter schemas are pydantic's own (`tool_schema`), not the all-required strict form: Groq validates tool arguments server-side and rejects missing fields. A provider rejection is fed back to the model.
+- Agent output never bypasses verification. The requirements analyst submits passages only; `integrate()` runs them through `ai/extraction.py`, which reads IDs and criteria from the source.
+- Runs are stored in `agent_runs` (one row per run, full trace) and listed at `/api/projects/{id}/agent-runs` and on the Agent runs page.
+
 ## Invariants (never break these)
 1. **Never auto-approve AI-proposed items.** Extracted requirements and generated ACs start as `proposed-for-review`. Only an explicit human action sets `approved`.
 2. **Never overwrite requirement history.** Edits and change requests create a new `RequirementVersion` (graph key `REQ-xxx@vN`). Older versions are kept and marked `superseded`.

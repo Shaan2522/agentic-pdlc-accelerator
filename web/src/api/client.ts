@@ -33,6 +33,9 @@ export type ImpactItem = S["ImpactItemOut"];
 export type ImpactDecision = S["ImpactDecision"];
 export type RequirementEdit = S["RequirementEdit"];
 export type FindingDecision = S["FindingDecision"];
+export type AgentRun = S["AgentRunOut"];
+export type AgentRunDetail = S["AgentRunDetail"];
+export type AgentStep = S["AgentStepOut"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -88,6 +91,8 @@ export const api = {
     request<Link>(`${p(projectId)}/links/${linkId}`, { method: "PATCH", body: JSON.stringify(body) }),
   findings: (projectId: string) => request<Finding[]>(`${p(projectId)}/findings`),
   audit: (projectId: string) => request<Audit[]>(`${p(projectId)}/audit`),
+  agentRuns: (projectId: string) => request<AgentRun[]>(`${p(projectId)}/agent-runs`),
+  agentRun: (projectId: string, id: string) => request<AgentRunDetail>(`${p(projectId)}/agent-runs/${encodeURIComponent(id)}`),
   coverage: (projectId: string) => request<Coverage>(`${p(projectId)}/coverage`),
   quality: (projectId: string) => request<Quality[]>(`${p(projectId)}/quality`),
   consistency: (projectId: string) => request<Consistency>(`${p(projectId)}/consistency`),

@@ -48,6 +48,7 @@ class AssuranceRun:
     findings: list[Finding] = field(default_factory=list)
     quality: list[quality.QualityResult] = field(default_factory=list)
     changes: list = field(default_factory=list)
+    agent_runs: list = field(default_factory=list)
     rtm_rows: list[rtm.RTMRow] = field(default_factory=list)
     summaries: list[rtm.RequirementSummary] = field(default_factory=list)
     outputs: dict[str, Path] = field(default_factory=dict)
@@ -76,19 +77,40 @@ def resolve_repo(dataset: Path, repo: Path | None = None) -> Path | None:
     return plain if plain.exists() else None
 
 
-def ingest_and_extract(dataset: Path, provider: LLMProvider, store: GraphStore, project_id: str) -> AssuranceRun:
+def ingest_and_extract(dataset: Path, provider: LLMProvider, store: GraphStore, project_id: str,
+                       agents: bool = True) -> AssuranceRun:
     run = AssuranceRun(dataset=dataset)
     for path in discover_brds(dataset):
         doc = parse_brd(path, dataset)
         run.documents.append(doc)
         mapping.load_document(store, doc)
         result = extract_requirements(doc, provider, project_id=project_id)
+        if agents:
+            _run_requirements_analyst(run, doc, result, provider, project_id)
         run.extraction.requirements += result.requirements
         run.extraction.findings += result.findings
         for rv in result.requirements:
             mapping.load_requirement(store, rv, is_current=True)
     run.findings += run.extraction.findings
     return run
+
+
+def _run_requirements_analyst(run: AssuranceRun, doc: BRDDocument, result: ExtractionResult, provider: LLMProvider,
+                              project_id: str) -> None:
+    """Second pass by the requirements-analyst agent; what it adds is verified like first-pass output."""
+    from hve_assurance.agents.requirements_analyst import RequirementsAnalyst, integrate
+    from hve_assurance.agents.runtime import brain_for
+
+    agent = RequirementsAnalyst(doc, result)
+    agent_run = agent.run(f"Make the requirement list for {doc.path} complete. The first pass extracted "
+                          f"{len(result.requirements)} requirements.", brain_for(provider, agent.policy))
+    added = integrate(doc, result, agent_run.output, provider, agent_run.id, project_id) \
+        if agent_run.status == "completed" else []
+    agent_run.output = {**(agent_run.output or {}), "added": added, "document": doc.path}
+    # once the agent has looked, a gap it could not close stays visible for a human
+    result.findings = [f for f in result.findings
+                       if f.kind != "possible-missed-requirement" or f.artifact_ids[0] not in added]
+    run.agent_runs.append(agent_run)
 
 
 def ingest_repository(run: AssuranceRun, repo: Path | None, provider: LLMProvider, store: GraphStore,

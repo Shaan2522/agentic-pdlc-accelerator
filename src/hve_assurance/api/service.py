@@ -107,6 +107,7 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
     repo_db.persist_links(session, project.id, run.linking.links, repo_db.evidence_hashes(session, project.id))
     repo_db.persist_findings(session, project.id, run_row.id, run.findings)
     repo_db.persist_quality(session, project.id, run_row.id, run.quality)
+    repo_db.persist_agent_runs(session, project.id, run_row.id, run.agent_runs)
     repo_db.finish_run(run_row, {
         "requirements": len(run.extraction.requirements), "new_versions": changed,
         "hve_tasks": len(run.hve.tasks), "tests": len(run.scan.tests), "executions": len(run.executions),
@@ -114,6 +115,8 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
         "contradictions": sum(1 for f in run.findings if f.kind == "contradiction"),
         "llm_calls": getattr(provider, "calls", 0), "llm_cache_hits": getattr(provider, "cache_hits", 0),
         "llm_warnings": len(getattr(provider, "warnings", [])),
+        "agent_runs": len(run.agent_runs),
+        "agent_added": sum(len((a.output or {}).get("added", [])) for a in run.agent_runs),
         "repo": repo.relative_to(REPO_ROOT).as_posix() if repo and repo.is_relative_to(REPO_ROOT) else (str(repo) if repo else None)})
     session.flush()
     return run_row

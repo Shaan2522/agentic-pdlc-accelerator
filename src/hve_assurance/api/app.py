@@ -42,6 +42,7 @@ from hve_assurance.assurance.approvals import approval_state
 from hve_assurance.assurance.coverage import coverage_report
 from hve_assurance.assurance.versioning import ChangeRequestError
 from hve_assurance.db.models import ApprovalRow, ChangePackageRow, ChangeRequestRow, ImpactItemRow, RequirementVersionRow
+from hve_assurance.db.models import AgentRunRow
 from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.graph import mapping as m
@@ -212,6 +213,21 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     def list_runs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
         runs = session.scalars(select(Run).where(Run.project_id == project.id).order_by(Run.id.desc()))
         return [_run_out(r) for r in runs]
+
+    # ---- agents
+    @app.get("/api/projects/{project_id}/agent-runs", response_model=list[s.AgentRunOut], tags=["agents"])
+    def list_agent_runs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        rows = session.scalars(select(AgentRunRow).where(AgentRunRow.project_id == project.id)
+                               .order_by(AgentRunRow.started_at.desc()))
+        return [_agent_out(r) for r in rows]
+
+    @app.get("/api/projects/{project_id}/agent-runs/{agent_run_id}", response_model=s.AgentRunDetail, tags=["agents"])
+    def get_agent_run(agent_run_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        row = session.get(AgentRunRow, agent_run_id)
+        if row is None or row.project_id != project.id:
+            raise HTTPException(404, "agent run not found")
+        return s.AgentRunDetail(**_agent_out(row).model_dump(), steps=[s.AgentStepOut(**st) for st in row.steps],
+                                output=row.output)
 
     # ---- dashboard
     @app.get("/api/projects/{project_id}/dashboard", response_model=s.Dashboard, tags=["assurance"])
@@ -665,6 +681,16 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                .order_by(AuditLog.id.desc()).limit(limit))
         return [s.AuditOut(id=r.id, at=r.at.isoformat(), actor=r.actor, action=r.action, target_type=r.target_type,
                            target_key=r.target_key, before=r.before, after=r.after, comment=r.comment) for r in rows]
+
+
+def _agent_out(r: AgentRunRow) -> s.AgentRunOut:
+    out, m = r.output or {}, r.metrics or {}
+    return s.AgentRunOut(id=r.id, run_id=r.run_id, agent=r.agent, subject=r.subject, goal=r.goal, brain=r.brain,
+                         status=r.status, started_at=r.started_at.isoformat(),
+                         finished_at=r.finished_at.isoformat() if r.finished_at else None,
+                         tool_calls=m.get("tool_calls", 0), llm_calls=m.get("llm_calls", 0),
+                         cache_hits=m.get("cache_hits", 0), tokens=m.get("tokens", 0),
+                         added=list(out.get("added", [])), notes=out.get("notes"), error=r.error)
 
 
 def _approval_out(a: ApprovalRow, current_hash: str | None) -> s.ApprovalOut:

@@ -491,3 +491,18 @@ def test_resolving_a_contradiction_is_audited_and_affects_rtm(ingested):
     statuses = {f["status"] for f in ingested.get(f"{P}/consistency").json()["contradictions"]}
     assert statuses == {"dismissed"} and run["status"] == "completed"
     assert ingested.patch(f"{P}/findings/999999", json={"status": "resolved", "actor": "a.b"}).status_code == 404
+
+
+def test_agent_runs_are_stored_with_their_trace(ingested):
+    runs = ingested.get(f"{P}/agent-runs").json()
+    assert [r["agent"] for r in runs] == ["requirements-analyst"]
+    r = runs[0]
+    assert r["status"] == "completed" and r["brain"] == "offline-policy" and r["subject"] == "brd/KYC_BRD_v1.md"
+    assert r["added"] == []                              # the offline first pass is already complete
+    detail = ingested.get(f"{P}/agent-runs/{r['id']}").json()
+    kinds = [s["kind"] for s in detail["steps"]]
+    assert "tool_call" in kinds and "submit" in kinds and kinds[-1] == "note"
+    assert ingested.get(f"{P}/agent-runs/nope").status_code == 404
+    # re-ingestion adds a new run; earlier traces are kept
+    ingested.post(f"{P}/runs", json={"provider": "offline"})
+    assert len(ingested.get(f"{P}/agent-runs").json()) == 2

@@ -2,6 +2,7 @@ import {
   ArrowsClockwise,
   ArrowsLeftRight,
   ClockCounterClockwise,
+  Robot,
   GitPullRequest,
   Gauge,
   Graph,
@@ -31,6 +32,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: Icon }[] }
     ],
   },
   { group: "Change", items: [{ to: "/changes", label: "Change impact", icon: GitPullRequest }] },
+  { group: "AI agents", items: [{ to: "/agents", label: "Agent runs", icon: Robot }] },
   {
     group: "Assurance",
     items: [
