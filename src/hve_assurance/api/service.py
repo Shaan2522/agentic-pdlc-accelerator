@@ -28,6 +28,7 @@ from hve_assurance.db.models import (
     Project,
     RequirementVersionRow,
     Run,
+    TraceLinkRow,
 )
 from hve_assurance.graph import mapping
 from hve_assurance.graph.memory_store import MemoryGraphStore
@@ -36,7 +37,8 @@ from hve_assurance.ingest.brd_parser import parse_markdown
 from hve_assurance.ingest.code_scanner import RepoScan
 from hve_assurance.ingest.cr_parser import discover_change_requests, parse_change_request
 from hve_assurance.models import CodeArtifact, Finding, ReviewStatus, Severity, utcnow
-from hve_assurance.pipeline import analyse, ingest_and_extract, ingest_repository, resolve_repo
+from hve_assurance.agents.trace_investigator import LinkView
+from hve_assurance.pipeline import analyse, ingest_and_extract, ingest_repository, investigate_traces, resolve_repo
 
 DEFAULT_PROJECT = {"id": "KYC-POC", "name": "KYC document upload (synthetic PoC)",
                    "dataset_path": "data/kyc_poc", "repo_path": None}
@@ -105,9 +107,17 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
         "code": run.scan.code, "test_case": run.scan.tests, "test_execution": run.executions})
     session.flush()
     repo_db.persist_links(session, project.id, run.linking.links, repo_db.evidence_hashes(session, project.id))
+    session.flush()
+    # The trace investigator works on the STORED links: human decisions are already merged in.
+    stored = [LinkView(r.src_key, r.dst_key, r.rel_type, r.status, r.confidence, r.evidence)
+              for r in session.scalars(select(TraceLinkRow).where(TraceLinkRow.project_id == project.id,
+                                                                  TraceLinkRow.active.is_(True)))]
+    investigation = investigate_traces(run, provider, stored)
     repo_db.persist_findings(session, project.id, run_row.id, run.findings)
     repo_db.persist_quality(session, project.id, run_row.id, run.quality)
     repo_db.persist_agent_runs(session, project.id, run_row.id, run.agent_runs)
+    session.flush()
+    proposals = repo_db.persist_agent_proposals(session, project.id, investigation) if investigation else 0
     repo_db.finish_run(run_row, {
         "requirements": len(run.extraction.requirements), "new_versions": changed,
         "hve_tasks": len(run.hve.tasks), "tests": len(run.scan.tests), "executions": len(run.executions),
@@ -117,6 +127,7 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
         "llm_warnings": len(getattr(provider, "warnings", [])),
         "agent_runs": len(run.agent_runs),
         "agent_added": sum(len((a.output or {}).get("added", [])) for a in run.agent_runs),
+        "agent_proposals": proposals,
         "repo": repo.relative_to(REPO_ROOT).as_posix() if repo and repo.is_relative_to(REPO_ROOT) else (str(repo) if repo else None)})
     session.flush()
     return run_row

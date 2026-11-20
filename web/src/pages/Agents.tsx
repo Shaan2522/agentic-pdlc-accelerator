@@ -111,7 +111,16 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       {r.error && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{r.error}</p>}
       <div className="mb-4 rounded border border-border p-3 text-sm">
         <p className="font-semibold">Outcome</p>
-        {r.added.length > 0 ? (
+        {Object.keys(r.summary ?? {}).length > 0 ? (
+          <p className="mt-1">
+            Assessed {(r.summary ?? {})["link-assessment"] ?? 0} proposed link(s), drafted {(r.summary ?? {})["test-stub"] ?? 0} test(s) for
+            untested criteria and reviewed {(r.summary ?? {})["orphan-test"] ?? 0} orphan test(s)
+            {((r.summary ?? {}).dropped ?? 0) > 0 && <>; {(r.summary ?? {}).dropped} submitted item(s) failed the deterministic checks and were dropped</>}.
+            Each proposal waits for a human decision:{" "}
+            <Link className="text-primary underline" to="/investigation">Trace investigation</Link>.
+            {r.notes ? <span className="block text-muted-foreground">Agent notes: {r.notes}</span> : null}
+          </p>
+        ) : r.added.length > 0 ? (
           <p className="mt-1">
             Proposed {r.added.length} missed requirement{r.added.length === 1 ? "" : "s"}, each re-verified against the source and waiting for
             human review:{" "}
@@ -147,6 +156,9 @@ function RunCard({ run, active }: { run: AgentRun; active: boolean }) {
         <Pill>{run.brain}</Pill>
         <Pill>{run.tool_calls} tool calls</Pill>
         {run.added.length > 0 && <Pill tone="violet">{run.added.length} proposed</Pill>}
+        {Object.keys(run.summary ?? {}).length > 0 && (
+          <Pill tone="violet">{((run.summary ?? {})["link-assessment"] ?? 0) + ((run.summary ?? {})["test-stub"] ?? 0) + ((run.summary ?? {})["orphan-test"] ?? 0)} proposals</Pill>
+        )}
       </div>
       <p className="mt-1 text-[11px] text-muted-foreground">{new Date(run.started_at).toLocaleString()}</p>
     </Link>

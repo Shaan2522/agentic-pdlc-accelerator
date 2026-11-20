@@ -450,3 +450,44 @@ def persist_agent_runs(session: Session, project_id: str, run_id: int | None, ag
             metrics={"tool_calls": a.tool_calls, "llm_calls": a.llm_calls, "cache_hits": a.cache_hits, "tokens": a.tokens},
             error=a.error, started_at=datetime.fromisoformat(a.started_at),
             finished_at=datetime.fromisoformat(a.finished_at) if a.finished_at else None))
+
+
+def persist_agent_proposals(session: Session, project_id: str, agent_run) -> int:
+    """Upsert the reviewed proposals of a completed agent run.
+
+    A human decision on a proposal stays while the proposal's content is unchanged; if the agent proposes
+    something different for the same subject, the proposal is reopened (and that is audited). Proposals the
+    agent no longer makes are deactivated, never deleted."""
+    import hashlib
+    import json
+
+    from hve_assurance.db.models import AgentProposalRow
+
+    if agent_run.status != "completed":
+        return 0
+    existing = {(r.kind, r.subject_key): r for r in session.scalars(
+        select(AgentProposalRow).where(AgentProposalRow.project_id == project_id))}
+    produced = set()
+    for p in (agent_run.output or {}).get("proposals", []):
+        key = (p["kind"], p["subject_key"])
+        produced.add(key)
+        digest = "sha256:" + hashlib.sha256(json.dumps(p, sort_keys=True, default=str).encode()).hexdigest()
+        row = existing.get(key)
+        if row is None:
+            row = AgentProposalRow(project_id=project_id, kind=p["kind"], subject_key=p["subject_key"],
+                                   status="proposed", created_at=utcnow())
+            session.add(row)
+            existing[key] = row
+        elif row.content_hash != digest and row.status != "proposed":
+            audit(session, project_id, "system", "proposal-reopened", "agent_proposal",
+                  f"{p['kind']}:{p['subject_key']}", before={"status": row.status, "decided_by": row.decided_by},
+                  after={"status": "proposed"}, comment=f"agent run {agent_run.id} proposed different content")
+            row.status, row.decided_by, row.decided_at = "proposed", None, None
+        row.agent, row.agent_run_id = agent_run.agent, agent_run.id
+        row.title, row.verdict, row.verified = p["title"], p["verdict"], bool(p["verified"])
+        row.payload, row.content_hash, row.active = p, digest, True
+    if not (agent_run.output or {}).get("not_investigated"):     # only a full pass can retire old proposals
+        for key, row in existing.items():
+            if key not in produced and row.agent == agent_run.agent:
+                row.active = False
+    return len(produced)

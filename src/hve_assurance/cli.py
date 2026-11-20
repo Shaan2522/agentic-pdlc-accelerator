@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from pathlib import Path
 
 import typer
@@ -77,9 +79,16 @@ def demo(
     counts = {s: sum(1 for x in run.summaries if x.assurance_status.value == s) for s in ("green", "amber", "red")}
     typer.echo(f"RTM: green={counts['green']} amber={counts['amber']} red={counts['red']}")
     for a in run.agent_runs:
-        added = (a.output or {}).get("added", [])
-        typer.echo(f"Agent {a.agent} [{a.brain}]: {a.status}, {a.tool_calls} tool calls, "
-                   f"proposed {len(added)}" + (f" ({', '.join(added)})" if added else ""))
+        out = a.output or {}
+        added, summary = out.get("added", []), out.get("summary") or {}
+        if summary:
+            what = (f"assessed {summary.get('link-assessment', 0)} proposed link(s), drafted "
+                    f"{summary.get('test-stub', 0)} test(s), reviewed {summary.get('orphan-test', 0)} orphan test(s)")
+            verdicts = Counter(p["verdict"] for p in out.get("proposals", []) if p["kind"] == "link-assessment")
+            what += f" [{', '.join(f'{k}={v}' for k, v in sorted(verdicts.items()))}]" if verdicts else ""
+        else:
+            what = f"proposed {len(added)}" + (f" ({', '.join(added)})" if added else "")
+        typer.echo(f"Agent {a.agent} [{a.brain}]: {a.status}, {a.tool_calls} tool calls, {what}")
     typer.echo(f"Findings: {len(run.findings)}")
     for name, path in run.outputs.items():
         typer.echo(f"  {name}: {path}")

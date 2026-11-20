@@ -27,7 +27,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ["/", "/requirements", "/requirements/REQ-014", "/rtm", "/graph", "/links", "/changes", "/coverage",
-         "/consistency", "/quality", "/findings", "/agents", "/audit"]
+         "/consistency", "/quality", "/findings", "/agents", "/investigation", "/audit"]
 GLYPHS = re.compile("[✓✗▲◐↻⬇↺●○]")
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 

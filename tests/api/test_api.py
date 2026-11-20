@@ -495,8 +495,8 @@ def test_resolving_a_contradiction_is_audited_and_affects_rtm(ingested):
 
 def test_agent_runs_are_stored_with_their_trace(ingested):
     runs = ingested.get(f"{P}/agent-runs").json()
-    assert [r["agent"] for r in runs] == ["requirements-analyst"]
-    r = runs[0]
+    assert sorted(r["agent"] for r in runs) == ["requirements-analyst", "trace-investigator"]
+    r = next(r for r in runs if r["agent"] == "requirements-analyst")
     assert r["status"] == "completed" and r["brain"] == "offline-policy" and r["subject"] == "brd/KYC_BRD_v1.md"
     assert r["added"] == []                              # the offline first pass is already complete
     detail = ingested.get(f"{P}/agent-runs/{r['id']}").json()
@@ -505,4 +505,46 @@ def test_agent_runs_are_stored_with_their_trace(ingested):
     assert ingested.get(f"{P}/agent-runs/nope").status_code == 404
     # re-ingestion adds a new run; earlier traces are kept
     ingested.post(f"{P}/runs", json={"provider": "offline"})
-    assert len(ingested.get(f"{P}/agent-runs").json()) == 2
+    assert len(ingested.get(f"{P}/agent-runs").json()) == 4
+
+
+def test_trace_investigator_proposals_are_reviewed_by_humans(ingested, ground_truth):
+    runs = ingested.get(f"{P}/agent-runs").json()
+    inv = next(r for r in runs if r["agent"] == "trace-investigator")
+    assert inv["status"] == "completed" and inv["summary"]["test-stub"] == 2 and inv["summary"]["dropped"] == 0
+    props = ingested.get(f"{P}/agent-proposals").json()
+    kinds = sorted({p["kind"] for p in props})
+    assert kinds == ["link-assessment", "orphan-test", "test-stub"]
+    stubs = [p for p in props if p["kind"] == "test-stub"]
+    assert sorted(p["criterion_id"] for p in stubs) == sorted(ground_truth["missing_tests"])
+    assert all(p["status"] == "proposed" and p["verified"] and p["code"] for p in props if p["kind"] == "test-stub")
+
+    # link assessments annotate proposed links; the decision stays on the link
+    links = ingested.get(f"{P}/links", params={"status": "proposed"}).json()
+    assessed = [ln for ln in links if ln["agent_assessment"]]
+    assert assessed and all(ln["agent_assessment"]["verdict"] == "supports" for ln in assessed)
+    la = next(p for p in props if p["kind"] == "link-assessment")
+    assert la["link_id"] and la["link_status"] == "proposed"
+    r = ingested.patch(f"{P}/agent-proposals/{la['id']}", json={"decision": "accept", "actor": "qa.lead"})
+    assert r.status_code == 409
+    ingested.patch(f"{P}/links/{la['link_id']}", json={"decision": "confirm", "actor": "qa.lead"})
+
+    # accepting a draft test is audited, does not touch the repository, and survives re-ingestion
+    stub = stubs[0]
+    acc = ingested.patch(f"{P}/agent-proposals/{stub['id']}", json={"decision": "accept", "actor": "qa.lead",
+                                                                    "comment": "hand to HVE"}).json()
+    assert acc["status"] == "accepted" and acc["decided_by"] == "qa.lead"
+    audit = ingested.get(f"{P}/audit").json()
+    assert audit[0]["action"] == "proposal-accept" and audit[0]["target_key"] == f"test-stub:{stub['criterion_id']}"
+    draft = ingested.get(f"{P}/agent-proposals/{stub['id']}/draft.py")
+    assert draft.status_code == 200 and f"Verifies: {stub['criterion_id']}" in draft.text
+    assert "attachment" in draft.headers["content-disposition"]
+    assert ingested.get(f"{P}/agent-proposals/{la['id']}/draft.py").status_code == 404
+    assert ingested.patch(f"{P}/agent-proposals/999999", json={"decision": "accept", "actor": "qa"}).status_code == 404
+
+    ingested.post(f"{P}/runs", json={"provider": "offline"})
+    after = {p["id"]: p for p in ingested.get(f"{P}/agent-proposals").json()}
+    assert after[stub["id"]]["status"] == "accepted"                   # same content -> decision kept
+    assert la["id"] not in after                                       # the confirmed link is no longer open
+    assert la["id"] in {p["id"] for p in ingested.get(f"{P}/agent-proposals",
+                                                     params={"include_inactive": True}).json()}

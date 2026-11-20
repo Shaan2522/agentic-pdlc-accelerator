@@ -36,6 +36,8 @@ export type FindingDecision = S["FindingDecision"];
 export type AgentRun = S["AgentRunOut"];
 export type AgentRunDetail = S["AgentRunDetail"];
 export type AgentStep = S["AgentStepOut"];
+export type AgentProposal = S["AgentProposalOut"];
+export type ProposalDecision = S["ProposalDecision"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -93,6 +95,11 @@ export const api = {
   audit: (projectId: string) => request<Audit[]>(`${p(projectId)}/audit`),
   agentRuns: (projectId: string) => request<AgentRun[]>(`${p(projectId)}/agent-runs`),
   agentRun: (projectId: string, id: string) => request<AgentRunDetail>(`${p(projectId)}/agent-runs/${encodeURIComponent(id)}`),
+  agentProposals: (projectId: string, kind?: string) =>
+    request<AgentProposal[]>(`${p(projectId)}/agent-proposals${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`),
+  decideProposal: (projectId: string, id: number, body: ProposalDecision) =>
+    request<AgentProposal>(`${p(projectId)}/agent-proposals/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  draftUrl: (projectId: string, id: number) => `${p(projectId)}/agent-proposals/${id}/draft.py`,
   coverage: (projectId: string) => request<Coverage>(`${p(projectId)}/coverage`),
   quality: (projectId: string) => request<Quality[]>(`${p(projectId)}/quality`),
   consistency: (projectId: string) => request<Consistency>(`${p(projectId)}/consistency`),

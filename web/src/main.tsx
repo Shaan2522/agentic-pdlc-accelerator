@@ -14,6 +14,7 @@ import Consistency from "./pages/Consistency";
 import Coverage from "./pages/Coverage";
 import Quality from "./pages/Quality";
 import Agents from "./pages/Agents";
+import Investigation from "./pages/Investigation";
 import { ProjectProvider } from "./project";
 import { Loading } from "./components/ui";
 
@@ -48,6 +49,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="findings" element={<Findings />} />
               <Route path="agents" element={<Agents />} />
               <Route path="agents/:runId" element={<Agents />} />
+              <Route path="investigation" element={<Investigation />} />
               <Route path="audit" element={<AuditLog />} />
               <Route path="*" element={<p className="text-sm text-slate-500">Page not found.</p>} />
             </Route>

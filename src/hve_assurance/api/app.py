@@ -42,9 +42,10 @@ from hve_assurance.assurance.approvals import approval_state
 from hve_assurance.assurance.coverage import coverage_report
 from hve_assurance.assurance.versioning import ChangeRequestError
 from hve_assurance.db.models import ApprovalRow, ChangePackageRow, ChangeRequestRow, ImpactItemRow, RequirementVersionRow
-from hve_assurance.db.models import AgentRunRow
+from hve_assurance.db.models import AgentProposalRow, AgentRunRow
 from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
+from hve_assurance.agents.trace_investigator import link_key
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.store import within_hops
 from hve_assurance.graph.sync import GraphSync
@@ -447,15 +448,23 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                confidence=e.get("confidence")) for e in edges])
 
     # ---- links (human review)
-    def _link_out(row: TraceLinkRow, store) -> s.LinkOut:
+    def _assessments(session: Session, project_id: str) -> dict[str, AgentProposalRow]:
+        return {r.subject_key: r for r in session.scalars(select(AgentProposalRow).where(
+            AgentProposalRow.project_id == project_id, AgentProposalRow.kind == "link-assessment",
+            AgentProposalRow.active.is_(True)))}
+
+    def _link_out(row: TraceLinkRow, store, assessments: dict[str, AgentProposalRow] | None = None) -> s.LinkOut:
         src, dst = store.get_node(row.src_key), store.get_node(row.dst_key)
+        a = (assessments or {}).get(link_key(row.src_key, row.rel_type, row.dst_key))
         return s.LinkOut(
             id=row.id, src_key=row.src_key, src_title=m.node_title(src) if src else row.src_key,
             src_label=src["label"] if src else "?", dst_key=row.dst_key,
             dst_title=m.node_title(dst) if dst else row.dst_key, dst_label=dst["label"] if dst else "?",
             rel_type=row.rel_type, status=row.status, link_source=row.link_source, confidence=row.confidence,
             evidence=row.evidence, creator=row.creator, human_decision=row.human_decision,
-            decided_by=row.decided_by, active=row.active, updated_at=row.updated_at.isoformat())
+            decided_by=row.decided_by, active=row.active, updated_at=row.updated_at.isoformat(),
+            agent_assessment=s.LinkAssessmentInfo(proposal_id=a.id, verdict=a.verdict, verified=a.verified,
+                                                  rationale=a.payload.get("rationale", "")) if a else None)
 
     @app.get("/api/projects/{project_id}/links", response_model=list[s.LinkOut], tags=["review"])
     def list_links(status: str | None = None, rel_type: str | None = None, reviewable: bool = False,
@@ -468,7 +477,8 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             q = q.where(TraceLinkRow.rel_type == rel_type)
         if reviewable:
             q = q.where((TraceLinkRow.status.in_(["proposed"])) | TraceLinkRow.human_decision.is_not(None))
-        return [_link_out(r, store) for r in session.scalars(q.order_by(TraceLinkRow.id))]
+        assessments = _assessments(session, project.id)
+        return [_link_out(r, store, assessments) for r in session.scalars(q.order_by(TraceLinkRow.id))]
 
     @app.patch("/api/projects/{project_id}/links/{link_id}", response_model=s.LinkOut, tags=["review"])
     def decide_link(link_id: int, body: s.LinkDecision, request: Request, project: Project = Depends(get_project),
@@ -495,7 +505,74 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                       after={"status": row.status, "human_decision": row.human_decision}, comment=body.comment)
         session.flush()
         request.app.state.graph.sync(session, project.id)
-        return _link_out(row, build_projection(session, project.id).store)
+        return _link_out(row, build_projection(session, project.id).store, _assessments(session, project.id))
+
+    # ---- agent proposals (human review of what agents propose)
+    def _proposal_out(session: Session, r: AgentProposalRow) -> s.AgentProposalOut:
+        pl = r.payload or {}
+        link = None
+        if r.kind == "link-assessment" and pl.get("link"):
+            ln = pl["link"]
+            link = session.scalars(select(TraceLinkRow).where(
+                TraceLinkRow.project_id == r.project_id, TraceLinkRow.src_key == ln["src_key"],
+                TraceLinkRow.rel_type == ln["rel_type"], TraceLinkRow.dst_key == ln["dst_key"])).first()
+        return s.AgentProposalOut(
+            id=r.id, agent=r.agent, agent_run_id=r.agent_run_id, kind=r.kind, subject_key=r.subject_key,
+            title=r.title, verdict=r.verdict, verified=r.verified, rationale=pl.get("rationale", ""),
+            evidence=[s.AgentCitation(**e) for e in pl.get("evidence", [])],
+            checks=[s.StubCheck(**c) for c in pl.get("checks", [])], code=pl.get("code"), file=pl.get("file"),
+            criterion_id=pl.get("criterion_id"), requirement_id=pl.get("requirement_id"),
+            criterion_text=pl.get("criterion_text"), implementation_found=pl.get("implementation_found"),
+            link_id=link.id if link else None, link_status=link.status if link else None, status=r.status,
+            decided_by=r.decided_by, decided_at=r.decided_at.isoformat() if r.decided_at else None, active=r.active,
+            updated_at=r.updated_at.isoformat())
+
+    def _get_proposal(session: Session, project: Project, proposal_id: int) -> AgentProposalRow:
+        row = session.get(AgentProposalRow, proposal_id)
+        if row is None or row.project_id != project.id:
+            raise HTTPException(404, f"Proposal {proposal_id} not found")
+        return row
+
+    @app.get("/api/projects/{project_id}/agent-proposals", response_model=list[s.AgentProposalOut], tags=["agents"])
+    def list_proposals(kind: str | None = None, include_inactive: bool = False,
+                       project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        q = select(AgentProposalRow).where(AgentProposalRow.project_id == project.id)
+        if kind:
+            q = q.where(AgentProposalRow.kind == kind)
+        if not include_inactive:
+            q = q.where(AgentProposalRow.active.is_(True))
+        return [_proposal_out(session, r) for r in session.scalars(q.order_by(AgentProposalRow.kind,
+                                                                               AgentProposalRow.subject_key))]
+
+    @app.patch("/api/projects/{project_id}/agent-proposals/{proposal_id}", response_model=s.AgentProposalOut,
+               tags=["agents"])
+    def decide_proposal(proposal_id: int, body: s.ProposalDecision, project: Project = Depends(get_project),
+                        session: Session = Depends(get_session)):
+        row = _get_proposal(session, project, proposal_id)
+        if row.kind == "link-assessment":
+            raise HTTPException(409, "A link assessment is advisory: confirm or reject the link itself in Link review.")
+        before = {"status": row.status, "decided_by": row.decided_by}
+        row.status = {"accept": "accepted", "dismiss": "dismissed", "reset": "proposed"}[body.decision]
+        row.decided_by = body.actor if body.decision != "reset" else None
+        row.decided_at = utcnow() if body.decision != "reset" else None
+        repo_db.audit(session, project.id, body.actor, f"proposal-{body.decision}", "agent_proposal",
+                      f"{row.kind}:{row.subject_key}", before=before,
+                      after={"status": row.status, "decided_by": row.decided_by}, comment=body.comment)
+        session.flush()
+        return _proposal_out(session, row)
+
+    @app.get("/api/projects/{project_id}/agent-proposals/{proposal_id}/draft.py", tags=["agents"],
+             response_class=PlainTextResponse)
+    def proposal_draft(proposal_id: int, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        row = _get_proposal(session, project, proposal_id)
+        code = (row.payload or {}).get("code")
+        if row.kind != "test-stub" or not code:
+            raise HTTPException(404, "This proposal has no draft test")
+        name = Path((row.payload or {}).get("file") or "test_draft.py").name
+        header = (f"# Draft test proposed by the {row.agent} agent (run {row.agent_run_id}); status: {row.status}.\n"
+                  "# Not part of the repository until a developer adds it through an HVE task.\n")
+        return PlainTextResponse(header + code, media_type="text/x-python",
+                                 headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     # ---- coverage / quality / consistency
     @app.get("/api/projects/{project_id}/coverage", response_model=s.CoverageOut, tags=["assurance"])
@@ -690,7 +767,8 @@ def _agent_out(r: AgentRunRow) -> s.AgentRunOut:
                          finished_at=r.finished_at.isoformat() if r.finished_at else None,
                          tool_calls=m.get("tool_calls", 0), llm_calls=m.get("llm_calls", 0),
                          cache_hits=m.get("cache_hits", 0), tokens=m.get("tokens", 0),
-                         added=list(out.get("added", [])), notes=out.get("notes"), error=r.error)
+                         added=list(out.get("added", [])), notes=out.get("notes"), error=r.error,
+                         summary={k: int(v) for k, v in (out.get("summary") or {}).items()})
 
 
 def _approval_out(a: ApprovalRow, current_hash: str | None) -> s.ApprovalOut:

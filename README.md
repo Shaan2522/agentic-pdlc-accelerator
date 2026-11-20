@@ -159,7 +159,7 @@ The offline results hold without git history (`--repo data/kyc_poc/repo`). The `
   - linking hierarchy;
   - strict-schema adapter.
 - **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
-- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0004`), plus the repository layer.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0005`), plus the repository layer.
 - **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
 - **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
   - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).
@@ -172,19 +172,28 @@ Agents investigate and **propose**; they never decide. They run in [src/hve_assu
 
 - **Runtime ([runtime.py](src/hve_assurance/agents/runtime.py)):** a bounded loop of reason, call a tool, observe the result, repeat.
   - Tools are read-only. The final answer is a `submit` call validated by a pydantic model; an invalid submission goes back to the agent with the error.
-  - Budgets: 20 steps and 40 tool calls. A provider outage marks the run `failed` and never breaks ingestion.
+  - Budgets: 20 steps and 40 tool calls by default; two turns before the step budget runs out, the model is told to submit. A provider outage marks the run `failed` and never breaks ingestion.
   - Two brains drive the same loop. `LLMBrain` uses real tool calling (Groq now, Azure later); each turn is cached. `ScriptedBrain` is a deterministic offline procedure using the same tools.
   - Every step is stored in `agent_runs` (migration `0004`) and shown on the **Agent runs** page.
 - **Requirements analyst ([requirements_analyst.py](src/hve_assurance/agents/requirements_analyst.py)):** runs after the first extraction pass, for each document.
   - Tools: `list_sections`, `read_section`, `completeness_check` (explicit IDs and obligation sentences not yet extracted) and `verify_quote`.
   - It submits only verbatim passages. The deterministic layer then builds the requirements: it reads the written ID and acceptance criteria from the source, verifies the quote, and stores everything as `proposed-for-review`. Anything unverifiable is labelled `ai-proposed`.
   - **Live result:** with single-call Groq extraction (`HVE_EXTRACTION_CHUNK_CHARS=100000`), the first pass found 5 of 10 requirements. The Groq agent recovered the other 5 in 14 tool calls, and the result matched the ground truth exactly, including AC-018-01/02 and AC-019-01. In three uncached runs it recovered every missed requirement each time. Twice Groq rejected a malformed `submit`; the error went back to the model, which corrected it.
-- **Planned:** a trace investigator (link assessments and test stubs for untested criteria) and an impact analyst (finds affected artifacts outside the graph). An HVE orchestrator needs a real HVE Core and Copilot setup.
+- **Trace investigator ([trace_investigator.py](src/hve_assurance/agents/trace_investigator.py)):** runs after linking, on the *stored* links (human decisions already merged in). Its open items are proposed `VERIFIES` / `ADDRESSED_BY` links, source acceptance criteria with no test, and orphan tests.
+  - Read-only tools: `list_open_items`, `get_criterion`, `get_requirement`, `read_test`, `read_plan_step`, `read_file`, `search_repo`, `find_criteria`, `check_test_stub`.
+  - It submits a verdict for each proposed link (supports / contradicts / insufficient) with cited lines, a draft pytest test for each untested criterion, and an assessment of each orphan test.
+  - `review()` checks everything deterministically. Each cited quote must appear at the cited lines. Links, criteria and tests must exist. A draft test must parse, declare `Verifies: <AC>`, import only stdlib, pytest or repository modules, and not replace an existing test. Items it cannot match are dropped, and a model cannot add items it was not asked about.
+  - Nothing is applied. Proposals are stored in `agent_proposals` (migration `0005`). The verdict on a link is advisory: the link is still confirmed or rejected in **Link review**, which shows the agent's verdict. Draft tests are never written to the repository; an accepted draft is handed to HVE Core. Accept and dismiss decisions are audited, and a decision stays in place while the proposal's content is unchanged.
+  - With an LLM, each item gets its own short conversation that starts with the evidence for that item and offers only the tools it needs, so token use stays bounded. A failure costs one item, an exhausted provider quota stops the run, and items not reached stay open.
+  - The offline policy matches the ground truth: 6 of 6 proposed links "supports", every citation verified; skipped draft tests for AC-018-01/02, because no notification code exists; and `test_filename_sanitized` has no matching criterion.
+  - **Live result (Groq `gpt-oss-20b`):** the model agreed with the ground truth on every link it assessed (6 of 6 in one run). Once citations were required, it cited real lines, including code it had found itself (`src/kyc/upload_validator.py:24`, `src/kyc/config.py:3`); 11 of 12 citations verified, and the one paraphrased multi-line quote was flagged as not verified. Malformed tool calls (schema mismatches, unparseable JSON) went back to the model, which corrected them. Lessons built into the runtime: one conversation per item (the single-conversation version used 82k tokens), required citations, the step-budget warning, and only `submit` offered on the last turn. Groq's free tier allows 200k tokens a day per model; when that ran out, the run stopped and the remaining items stayed open.
+  - UI: **Trace investigation** page; link verdicts also appear on **Link review**.
+- **Planned:** an impact analyst (finds affected artifacts outside the graph). An HVE orchestrator needs a real HVE Core and Copilot setup.
 
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 209 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 219 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:

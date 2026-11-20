@@ -144,13 +144,20 @@ class LLMBrain:
     def start(self, system: str, goal: str) -> None:
         self.messages = [{"role": "system", "content": system}, {"role": "user", "content": goal}]
 
+    def fresh(self) -> LLMBrain:
+        """Same model and cache, new conversation (used to keep each sub-investigation's context small)."""
+        brain = LLMBrain(self.client, self.model, "", self.cache_dir)
+        brain.label = self.label
+        return brain
+
     def _complete(self, tools: list[dict], rejected: list[str]) -> dict:
         for _ in range(3):
             try:
                 return self._complete_once(tools)
             except openai.BadRequestError as exc:
                 text = str(exc)
-                if "tool" not in text.lower() or "valid" not in text.lower():
+                low = text.lower()
+                if "tool" not in low or not ("valid" in low or "parse" in low):
                     raise
                 # The provider refused the model's own tool call (schema mismatch): tell the model, let it retry.
                 rejected.append(text[:600])
@@ -264,7 +271,7 @@ class Agent:
             brain.start(self.system_prompt, goal)
             decision = brain.next(all_tools)
             nudges = 0
-            for _ in range(self.max_steps):
+            for step_no in range(self.max_steps):
                 for msg in decision.rejected:
                     run.add("error", content=f"Provider rejected a tool call; returned to the model: {msg[:400]}")
                 if decision.thought:
@@ -322,7 +329,10 @@ class Agent:
                 if finished:
                     run.status = "completed"
                     break
-                decision = brain.next(all_tools, results=results)
+                left = self.max_steps - step_no - 1
+                warn = (f"Budget: {left} turn(s) left. Call submit now with your best answer." if 0 < left <= 2 else None)
+                # last turn: only submit is offered, so a run ends with an answer (still validated and reviewed)
+                decision = brain.next([submit_tool] if left == 1 else all_tools, results=results, nudge=warn)
             else:
                 run.status = "incomplete"
                 run.add("note", content=f"Stopped: step budget of {self.max_steps} reached.")

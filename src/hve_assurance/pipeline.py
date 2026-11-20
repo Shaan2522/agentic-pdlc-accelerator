@@ -163,6 +163,31 @@ def ingest_repository(run: AssuranceRun, repo: Path | None, provider: LLMProvide
     return run
 
 
+def investigate_traces(run: AssuranceRun, provider: LLMProvider, links: list | None = None):
+    """Trace-investigator agent over the open items (proposed links, untested criteria, orphan tests).
+
+    ``links`` are the stored links (machine status merged with human decisions); by default the links of
+    this run. Its proposals are reviewed deterministically and never applied."""
+    from hve_assurance.agents.runtime import brain_for
+    from hve_assurance.agents.trace_investigator import LinkView, TraceInvestigator
+
+    if run.repo is None:
+        return None
+    if links is None:
+        links = [LinkView(ln.source_id, ln.target_id, ln.rel_type, ln.status.value, ln.confidence, ln.evidence)
+                 for ln in run.linking.links]
+    agent = TraceInvestigator(run.repo, run.documents, run.extraction.requirements, run.scan, run.executions,
+                              run.hve.steps, links)
+    items = agent.list_open_items(None)
+    goal = (f"Investigate the open traceability items: {len(items['proposed_links'])} proposed link(s), "
+            f"{len(items['untested_criteria'])} untested criterion/criteria, {len(items['orphan_tests'])} orphan test(s).")
+    agent_run = agent.run(goal, brain_for(provider, agent.policy))
+    reviewed = agent.review(agent_run.output) if agent_run.status == "completed" else         {"proposals": [], "dropped": [], "summary": {}}
+    agent_run.output = {**(agent_run.output or {}), **reviewed, "subject": "open traceability items"}
+    run.agent_runs.append(agent_run)
+    return agent_run
+
+
 def analyse(run: AssuranceRun, provider: LLMProvider) -> AssuranceRun:
     """Consistency checks, requirement quality, and provider warnings (spec Features 4, 11)."""
     constraints = extract_constraints(run.repo, run.scan) if run.repo else []
@@ -257,6 +282,7 @@ def run_demo(dataset: Path, out_dir: Path, provider: LLMProvider, store: GraphSt
     run = ingest_and_extract(dataset, provider, store, project_id)
     ingest_repository(run, resolve_repo(dataset, repo), provider, store, project_id)
     analyse(run, provider)
+    investigate_traces(run, provider)
     decisions_path = dataset / "decisions.json"
     if not with_change or not decisions_path.exists():
         return build_outputs(run, store, out_dir)

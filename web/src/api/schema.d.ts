@@ -227,6 +227,57 @@ export interface paths {
         patch: operations["decide_link_api_projects__project_id__links__link_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/agent-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_projects__project_id__agent_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/agent-proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Decide Proposal */
+        patch: operations["decide_proposal_api_projects__project_id__agent_proposals__proposal_id__patch"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/agent-proposals/{proposal_id}/draft.py": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proposal Draft */
+        get: operations["proposal_draft_api_projects__project_id__agent_proposals__proposal_id__draft_py_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/coverage": {
         parameters: {
             query?: never;
@@ -487,6 +538,76 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentCitation */
+        AgentCitation: {
+            /** Path */
+            path: string;
+            /** Line Start */
+            line_start: number;
+            /** Line End */
+            line_end?: number | null;
+            /** Quote */
+            quote: string;
+            /** Verified */
+            verified: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * AgentProposalOut
+         * @description A reviewed agent proposal. ``verified`` = every cited passage was found at the cited lines (link and
+         *     orphan assessments) or every deterministic check passed (draft tests).
+         */
+        AgentProposalOut: {
+            /** Id */
+            id: number;
+            /** Agent */
+            agent: string;
+            /** Agent Run Id */
+            agent_run_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Subject Key */
+            subject_key: string;
+            /** Title */
+            title: string;
+            /** Verdict */
+            verdict: string;
+            /** Verified */
+            verified: boolean;
+            /** Rationale */
+            rationale: string;
+            /** Evidence */
+            evidence: components["schemas"]["AgentCitation"][];
+            /** Checks */
+            checks?: components["schemas"]["StubCheck"][];
+            /** Code */
+            code?: string | null;
+            /** File */
+            file?: string | null;
+            /** Criterion Id */
+            criterion_id?: string | null;
+            /** Requirement Id */
+            requirement_id?: string | null;
+            /** Criterion Text */
+            criterion_text?: string | null;
+            /** Implementation Found */
+            implementation_found?: boolean | null;
+            /** Link Id */
+            link_id?: number | null;
+            /** Link Status */
+            link_status?: string | null;
+            /** Status */
+            status: string;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Active */
+            active: boolean;
+            /** Updated At */
+            updated_at: string;
+        };
         /** AgentRunDetail */
         AgentRunDetail: {
             /** Id */
@@ -521,6 +642,10 @@ export interface components {
             notes: string | null;
             /** Error */
             error: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: number;
+            };
             /** Steps */
             steps: components["schemas"]["AgentStepOut"][];
             /** Output */
@@ -562,6 +687,10 @@ export interface components {
             notes: string | null;
             /** Error */
             error: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: number;
+            };
         };
         /** AgentStepOut */
         AgentStepOut: {
@@ -1101,6 +1230,20 @@ export interface components {
             /** Tests */
             tests: string[];
         };
+        /**
+         * LinkAssessmentInfo
+         * @description The trace-investigator agent's advisory assessment of a proposed link (the decision stays human).
+         */
+        LinkAssessmentInfo: {
+            /** Proposal Id */
+            proposal_id: number;
+            /** Verdict */
+            verdict: string;
+            /** Verified */
+            verified: boolean;
+            /** Rationale */
+            rationale: string;
+        };
         /** LinkDecision */
         LinkDecision: {
             /**
@@ -1168,6 +1311,7 @@ export interface components {
             active: boolean;
             /** Updated At */
             updated_at: string;
+            agent_assessment?: components["schemas"]["LinkAssessmentInfo"] | null;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -1191,6 +1335,18 @@ export interface components {
             /** Repo Path */
             repo_path: string | null;
             last_run?: components["schemas"]["RunOut"] | null;
+        };
+        /** ProposalDecision */
+        ProposalDecision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept" | "dismiss" | "reset";
+            /** Actor */
+            actor: string;
+            /** Comment */
+            comment?: string | null;
         };
         /** QualityIssueOut */
         QualityIssueOut: {
@@ -1434,6 +1590,18 @@ export interface components {
             completed: boolean;
             /** Files */
             files: components["schemas"]["FileEvidence"][];
+        };
+        /** StubCheck */
+        StubCheck: {
+            /** Check */
+            check: string;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
         };
         /** TaskDetail */
         TaskDetail: {
@@ -1961,6 +2129,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_projects__project_id__agent_proposals_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_proposal_api_projects__project_id__agent_proposals__proposal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: number;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    proposal_draft_api_projects__project_id__agent_proposals__proposal_id__draft_py_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: number;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description Validation Error */

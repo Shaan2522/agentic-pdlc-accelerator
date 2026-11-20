@@ -264,6 +264,15 @@ class GraphOut(BaseModel):
     edges: list[GraphEdge]
 
 
+class LinkAssessmentInfo(BaseModel):
+    """The trace-investigator agent's advisory assessment of a proposed link (the decision stays human)."""
+
+    proposal_id: int
+    verdict: str
+    verified: bool
+    rationale: str
+
+
 class LinkOut(BaseModel):
     id: int
     src_key: str
@@ -282,6 +291,7 @@ class LinkOut(BaseModel):
     decided_by: str | None
     active: bool
     updated_at: str
+    agent_assessment: LinkAssessmentInfo | None = None
 
 
 class LinkDecision(BaseModel):
@@ -515,8 +525,60 @@ class AgentRunOut(BaseModel):
     added: list[str]
     notes: str | None
     error: str | None
+    summary: dict[str, int] = Field(default_factory=dict)
 
 
 class AgentRunDetail(AgentRunOut):
     steps: list[AgentStepOut]
     output: dict | None
+
+
+class AgentCitation(BaseModel):
+    path: str
+    line_start: int
+    line_end: int | None = None
+    quote: str
+    verified: bool
+    reason: str | None = None
+
+
+class StubCheck(BaseModel):
+    check: str
+    ok: bool
+    detail: str = ""
+
+
+class AgentProposalOut(BaseModel):
+    """A reviewed agent proposal. ``verified`` = every cited passage was found at the cited lines (link and
+    orphan assessments) or every deterministic check passed (draft tests)."""
+
+    id: int
+    agent: str
+    agent_run_id: str | None
+    kind: str                       # link-assessment | test-stub | orphan-test
+    subject_key: str
+    title: str
+    verdict: str
+    verified: bool
+    rationale: str
+    evidence: list[AgentCitation]
+    checks: list[StubCheck] = Field(default_factory=list)
+    code: str | None = None
+    file: str | None = None
+    criterion_id: str | None = None
+    requirement_id: str | None = None
+    criterion_text: str | None = None
+    implementation_found: bool | None = None
+    link_id: int | None = None
+    link_status: str | None = None
+    status: str                     # proposed | accepted | dismissed
+    decided_by: str | None
+    decided_at: str | None
+    active: bool
+    updated_at: str
+
+
+class ProposalDecision(BaseModel):
+    decision: Literal["accept", "dismiss", "reset"]
+    actor: str = Field(min_length=2, max_length=100)
+    comment: str | None = Field(None, max_length=1000)

@@ -1,9 +1,11 @@
 import { ArrowCounterClockwise, Check, LockSimple, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Link as TraceLink, type LinkDecision } from "../api/client";
 import { QueryState } from "../components/NeedsIngestion";
 import { LinkBadge, PageHeader } from "../components/ui";
+import { Verdict } from "./Investigation";
 import { useActor, useProject } from "../project";
 
 export default function Links() {
@@ -80,7 +82,18 @@ function Row({ l, disabled, onDecide }: { l: TraceLink; disabled: boolean; onDec
         <div className="mt-1 text-[11px] text-muted-foreground">conf {l.confidence.toFixed(2)}</div>
         {l.decided_by && <div className="text-[11px] text-muted-foreground">by {l.decided_by}</div>}
       </td>
-      <td className="max-w-sm text-xs text-muted-foreground">{l.evidence}</td>
+      <td className="max-w-sm text-xs text-muted-foreground">
+        {l.evidence}
+        {l.agent_assessment && (
+          <div className="mt-1.5 border-t border-border pt-1.5">
+            <div className="text-[10px] uppercase">Trace investigator</div>
+            <Verdict verdict={l.agent_assessment.verdict} />
+            <span className="ml-1 text-[11px]">{l.agent_assessment.verified ? "(evidence verified)" : "(evidence not verified)"}</span>
+            <p className="mt-0.5 text-foreground">{l.agent_assessment.rationale}</p>
+            <Link to="/investigation" className="inline-block py-1 text-primary underline">Cited evidence</Link>
+          </div>
+        )}
+      </td>
       <td className="whitespace-nowrap">
         {reviewable ? (
           <div className="flex gap-1.5">

@@ -35,6 +35,7 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 - `runtime.py` is a bounded tool loop. Tools are read-only, and the final `submit` is pydantic-validated. `LLMBrain` (Groq/Azure tool calling, cached per turn) and `ScriptedBrain` (deterministic offline policy) drive the same tools.
 - Tool parameter schemas are pydantic's own (`tool_schema`), not the all-required strict form: Groq validates tool arguments server-side and rejects missing fields. A provider rejection is fed back to the model.
 - Agent output never bypasses verification. The requirements analyst submits passages only; `integrate()` runs them through `ai/extraction.py`, which reads IDs and criteria from the source.
+- The trace investigator (`trace_investigator.py`) assesses proposed links, drafts tests for untested source criteria and reviews orphan tests. `review()` verifies its citations and draft-test checks. Its proposals live in `agent_proposals` and never change a link or the repository. With an LLM it runs one short conversation per item.
 - Runs are stored in `agent_runs` (one row per run, full trace) and listed at `/api/projects/{id}/agent-runs` and on the Agent runs page.
 
 ## Invariants (never break these)
