@@ -142,3 +142,28 @@ def test_azure_factory_builds_without_network(tmp_path):
     assert isinstance(p.client, openai.AzureOpenAI)
     with pytest.raises(ValueError, match="AZURE_OPENAI"):
         get_provider("azure", Settings())
+
+
+def test_document_chunks_cover_every_section_once(brd_doc):
+    from hve_assurance.ai.openai_compat import document_chunks
+
+    chunks = document_chunks(brd_doc)
+    assert len(chunks) > 1 and all(len(c) <= 1500 for c in chunks)
+    joined = "\n".join(chunks)
+    for rid in ("REQ-010", "REQ-011", "REQ-014", "REQ-015", "REQ-016", "REQ-017", "REQ-018", "REQ-019"):
+        assert joined.count(f"**{rid}**") == 1, rid                 # every requirement in exactly one chunk
+
+
+def test_requirement_dropped_by_the_llm_is_reported(brd_doc):
+    from hve_assurance.ai.extraction import extract_requirements
+
+    class StopsEarly(OfflineProvider):                               # mimics the first live Groq run
+        def extract_requirements(self, document):
+            out = super().extract_requirements(document)
+            out.requirements = out.requirements[:6]
+            return out
+
+    res = extract_requirements(brd_doc, StopsEarly())
+    missed = sorted(f.artifact_ids[0] for f in res.findings if f.kind == "possible-missed-requirement")
+    assert missed == ["REQ-018", "REQ-019"]                          # reported, not silently added
+    assert {r.id for r in res.requirements}.isdisjoint(missed)

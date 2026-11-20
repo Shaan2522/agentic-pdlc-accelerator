@@ -104,22 +104,33 @@ CLI equivalent: `hve-assurance demo` writes `out/before-change/rtm.md`, `out/rtm
 Metric definitions were fixed before the evaluator was written: [docs/metrics.md](docs/metrics.md).
 Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`). Results per provider are written to `eval/results/`.
 
-Offline (deterministic) baseline, 2026-11-20:
+Results, 2026-11-20. Groq uses `openai/gpt-oss-120b`, measured on two fresh runs (cache cleared) with identical results:
 
-| Metric | Result | Target |
-|---|---|---|
-| Requirement extraction precision / recall | 100% / 100% (the "Regulators may…" trap is not extracted) | — |
-| **Provenance coverage** | **100%** | ≥ 95% |
-| Test→criterion links precision / recall | 100% / 100% | — |
-| **Missing-test detection** recall / precision | **100%** / 100% | ≥ 90% |
-| Contradiction detection precision / recall | 100% / 100% | — |
-| **Impact recall** / **precision** (CR-002) | **100%** / **100%** (18 / 18) | ≥ 80% / ≥ 75% |
-| Impact category accuracy | 100% | — |
-| **Stale-approval detection** | **100%, 0 false** | 100% |
-| Change-package completeness | 100% | — |
-| Automated time: RTM + analysis / impact + package | ≈ 0.1 s / ≈ 0.01 s | ≥ 50% vs. manual — **not measured** |
+| Metric | Offline rules | Groq | Target |
+|---|---|---|---|
+| Requirement extraction precision / recall | 100% / 100% | 100% / 100% | — |
+| **Provenance coverage** | **100%** | **100%** | ≥ 95% |
+| Source-criterion recall | 100% | 100% | — |
+| Test→criterion links precision / recall | 100% / 100% | 100% / 100% | — |
+| **Missing-test detection** recall / precision | **100%** / 100% | **100%** / 100% | ≥ 90% |
+| Contradiction detection precision / recall | 100% / 100% | 100% / 100% | — |
+| **Impact recall** / **precision** (CR-002, 18 items) | **100%** / **100%** | **100%** / **100%** | ≥ 80% / ≥ 75% |
+| Impact category accuracy | 100% | 100% | — |
+| **Stale-approval detection** | **100%, 0 false** | **100%, 0 false** | 100% |
+| Change-package completeness | 100% | 100% | — |
+| LLM calls / warnings | 0 / 0 | 13–14 / 0 | — |
+| Automated time: analysis + change | ≈ 0.13 s | ≈ 100 s (mostly Groq rate-limit back-off) | ≥ 50% vs. manual: **not measured** |
 
-The results hold without git history (`--repo data/kyc_poc/repo`). The `groq` and `azure` columns appear once keys are configured.
+The offline results hold without git history (`--repo data/kyc_poc/repo`). The `azure` column appears once Azure keys are configured.
+
+**What the first Groq run taught us.**
+- In its first run, Groq extracted the BRD in one call and returned only 6 of the 10 requirements. The JSON was valid, which strict mode guarantees, but incomplete, which strict mode doesn't prevent.
+- As a result, missing-test detection fell to 0%, because REQ-018 (the requirement with the missing tests) was never extracted.
+- Precision stayed at 100%: verification let nothing invented through.
+- Two generic fixes followed:
+  - extraction now runs **section by section** (chunks of about 1,200 characters);
+  - a deterministic **completeness check** reports any source paragraph with an explicit requirement ID that the AI didn't return (`possible-missed-requirement`). It never adds the requirement silently.
+- Both fixes are covered by regression tests.
 
 **Read these numbers with care.**
 - The dataset is small: 10 requirements, 13 tests, 1 change request.
@@ -157,7 +168,7 @@ The results hold without git history (`--repo data/kyc_poc/repo`). The `groq` an
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 195 tests; 194 pass with PostgreSQL + Neo4j up, 1 needs GROQ_API_KEY
+.venv/Scripts/python -m pytest          # 197 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:

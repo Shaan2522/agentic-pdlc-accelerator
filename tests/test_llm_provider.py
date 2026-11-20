@@ -139,7 +139,10 @@ def test_llm_extraction_still_goes_through_verification(brd_doc):
          "classification": "explicit", "confidence": 0.9, "acceptance_criteria": []}]}
     criteria = json.dumps({"criteria": [{"criterion_id": None, "text": "x", "kind": "positive", "origin": "generated",
                                          "source_quote": None}]})
-    p, _ = _provider([json.dumps(answer), criteria, criteria])
+    from hve_assurance.ai.openai_compat import document_chunks
+
+    empty = json.dumps({"requirements": []})                      # one call per chunk; answer in the first
+    p, _ = _provider([json.dumps(answer)] + [empty] * (len(document_chunks(brd_doc)) - 1) + [criteria, criteria])
     res = extract_requirements(brd_doc, p).by_id()
     assert res["REQ-014"].classification == Classification.EXPLICIT and res["REQ-014"].source_pointer.line_start == 53
     hallucinated = [r for r in res.values() if r.statement.startswith("Uploads are virus-free")][0]

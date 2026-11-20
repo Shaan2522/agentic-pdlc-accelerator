@@ -170,4 +170,23 @@ def extract_requirements(document: BRDDocument, provider: LLMProvider, project_i
         rv.content_hash = hash_requirement_version(rv)
         result[rv.id] = rv
 
+    builder.findings += _missed_explicit_ids(document, set(result))
     return ExtractionResult(list(result.values()), builder.findings)
+
+
+def _missed_explicit_ids(document: BRDDocument, extracted: set[str]) -> list[Finding]:
+    """Deterministic completeness check: a source paragraph that starts with an explicit requirement ID the
+    provider did not return is reported (never silently added - a human decides)."""
+    out = []
+    for block in document.blocks:
+        if block.kind != "paragraph":
+            continue
+        head = block.text.replace("*", "").lstrip()[:40]
+        m = EXPLICIT_REQ_ID.match(head)
+        if m and m.group(0) not in extracted:
+            rid = m.group(0)
+            out.append(_warn("possible-missed-requirement", rid,
+                             f"{rid} appears in {document.path} (lines {block.line_start}-{block.line_end}) but was "
+                             f"not extracted. Review the source passage or re-run extraction.",
+                             Severity.MEDIUM, evidence=block.text[:300]))
+    return out

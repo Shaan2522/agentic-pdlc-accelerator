@@ -145,13 +145,16 @@ class OpenAICompatibleProvider:
 
     # ------------------------------------------------------------------ provider protocol
     def extract_requirements(self, document: BRDDocument) -> ExtractionOutput:
-        text = document.text
-        if len(text) > MAX_DOC_CHARS:
-            self.warnings.append(f"{self.name}: {document.path} truncated to {MAX_DOC_CHARS} characters for extraction")
-            text = text[:MAX_DOC_CHARS]
-        out = self.structured(ExtractionOutput, prompts.EXTRACT.format(path=document.path, text=text),
-                              f"extraction of {document.path}")
-        return out or ExtractionOutput()
+        """Section-by-section extraction: one large call lets a model stop early (it returned 6 of 10
+        requirements in the first Groq evaluation); small, complete tasks keep recall up. Quotes are still
+        verified against the whole document by ai.extraction."""
+        merged = ExtractionOutput()
+        for n, chunk in enumerate(document_chunks(document), 1):
+            out = self.structured(ExtractionOutput, prompts.EXTRACT.format(path=document.path, text=chunk),
+                                  f"extraction of {document.path} (part {n})")
+            if out:
+                merged.requirements.extend(out.requirements)
+        return merged
 
     def generate_criteria(self, statement: str, req_type: str) -> list[CandidateCriterion]:
         out = self.structured(CriteriaOutput, prompts.GENERATE_CRITERIA.format(statement=statement, req_type=req_type),
@@ -192,6 +195,34 @@ class OpenAICompatibleProvider:
                               "impact explanation")
         keys = {i.id for i in items}
         return {e.key: e.explanation for e in (out.explanations if out else []) if e.key in keys}
+
+
+CHUNK_CHARS = 1200
+
+
+def document_chunks(document: BRDDocument, max_chars: int = CHUNK_CHARS) -> list[str]:
+    """Split a document into chunks of whole leaf sections (each keeps its heading path for context)."""
+    lines = document.text.splitlines()
+    starts = sorted({s.line_start for s in document.sections})
+    if not starts:
+        return [document.text[i:i + MAX_DOC_CHARS] for i in range(0, len(document.text), MAX_DOC_CHARS)] or [""]
+    spans = [(1, starts[0] - 1)] if starts[0] > 1 else []
+    spans += [(a, (starts[i + 1] - 1) if i + 1 < len(starts) else len(lines)) for i, a in enumerate(starts)]
+    chunks, current = [], ""
+    for a, b in spans:
+        sec = document.section_at(a)
+        context = " > ".join(sec.path[:-1]) if sec and len(sec.path) > 1 else ""
+        body = "\n".join(lines[a - 1:b]).strip()
+        if not body:
+            continue
+        piece = (f"[Context: {context}]\n" if context else "") + body
+        if current and len(current) + len(piece) > max_chars:
+            chunks.append(current)
+            current = ""
+        current = f"{current}\n\n{piece}" if current else piece
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def _retry_after(exc: Exception) -> float:
