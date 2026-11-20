@@ -8,7 +8,16 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+def _repo_root() -> Path:
+    """Project root (datasets, web/dist, .workspace). HVE_ROOT wins; a source checkout is detected next to the
+    package; otherwise (non-editable install, e.g. the Docker image) the working directory is used."""
+    if os.environ.get("HVE_ROOT"):
+        return Path(os.environ["HVE_ROOT"]).resolve()
+    checkout = Path(__file__).resolve().parents[2]
+    return checkout if (checkout / "pyproject.toml").exists() else Path.cwd().resolve()
+
+
+REPO_ROOT = _repo_root()
 
 
 @dataclass(frozen=True)

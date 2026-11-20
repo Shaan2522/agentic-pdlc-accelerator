@@ -8,3 +8,4 @@ build/
 out/
 eval/results/
 .workspace/
+.env.docker

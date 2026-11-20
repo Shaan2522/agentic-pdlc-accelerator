@@ -19,6 +19,13 @@ DEFAULT_OUT = REPO_ROOT / "out"
 @app.callback()
 def main() -> None:
     """AI proposes, deterministic evidence verifies, humans approve."""
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):        # Windows consoles default to cp1252
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
 
 @app.command()
@@ -75,7 +82,25 @@ def demo(
 
 
 @app.command()
-def serve(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8000),
+def evaluate(
+    llm: str = typer.Option("offline", help="offline | groq | azure"),
+    dataset: Path = typer.Option(DEFAULT_DATASET, help="Dataset root with ground_truth.json."),
+) -> None:
+    """Evaluate against the ground truth (metric definitions in docs/metrics.md)."""
+    from hve_assurance.evaluation import evaluate as run_eval, render_table
+
+    try:
+        result = run_eval(dataset, llm)
+    except ValueError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(render_table([result]))
+    typer.echo("ALL TARGETS MET" if result["all_targets_met"] else f"TARGETS MISSED: {result['target_checks']}")
+    raise typer.Exit(code=0 if result["all_targets_met"] else 1)
+
+
+@app.command()
+def serve(host: str = typer.Option("127.0.0.1", envvar="HVE_HOST"), port: int = typer.Option(8000, envvar="HVE_PORT"),
           reload: bool = typer.Option(False, help="Auto-reload on code changes (development).")) -> None:
     """Run the FastAPI backend (serves the built React app from web/dist when present)."""
     import uvicorn

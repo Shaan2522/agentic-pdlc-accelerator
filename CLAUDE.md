@@ -93,6 +93,18 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
   - TypeScript is pinned to 5.9.3, because openapi-typescript needs the TS 5 compiler API.
 - **API tests** run on SQLite. They also run on PostgreSQL when `TEST_DATABASE_URL` connects; that database is wiped.
 
+## Evaluation, end-to-end and Docker
+- **Evaluation:** `python eval/evaluate.py --llm offline|groq|azure`, or `hve-assurance evaluate`.
+  - Metric definitions are in [docs/metrics.md](docs/metrics.md); change them only deliberately.
+  - `tests/test_evaluation.py` fails if the offline baseline misses any spec §12 target.
+  - The manual time baseline is **not measured**. Never fabricate it.
+- **Browser and accessibility checks:** `python scripts/e2e/run_all.py --base <url>`.
+  - It needs Edge or Chrome and `web/node_modules/axe-core`.
+  - It must report PASS: 0 axe violations in light and dark mode, no glyph icons, no overflow at 375px.
+- **Full stack:** `docker compose --env-file <clean env> up -d --build` serves the app on :8080, with PostgreSQL on :5433 and Neo4j on :7687.
+  - PostgreSQL API tests: `TEST_DATABASE_URL=postgresql+psycopg://hve:change-me@localhost:5433/hve_assurance_test`.
+- **`HVE_ROOT`** sets the project root for non-editable installs. The Docker image sets it to `/app`.
+
 ## Workflow rules
 - **Run pytest before every commit.** Commit only when it is green.
 - **After every step, also verify the real app works end-to-end**: run the CLI (`hve-assurance demo`) and, once they exist, the UI and eval script. Inspect the outputs, not only the exit code. Report anything that broke.

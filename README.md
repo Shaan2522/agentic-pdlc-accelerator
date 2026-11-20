@@ -1,0 +1,182 @@
+# HVE Assurance
+
+**HVE Assurance** answers four questions about each requirement:
+- why a requirement exists;
+- what proves it is done;
+- what a change to it affects;
+- what to hand to HVE Core next.
+
+It is an assurance layer on top of [Microsoft HVE Core](https://github.com/microsoft/hve-core) that:
+- connects source-backed requirements to HVE Core's RPI tasks, code, tests and approvals;
+- analyses what a requirement change affects;
+- generates a structured change package for HVE Core.
+
+HVE Core performs the engineering change. HVE Assurance explains why the change is needed, what it affects, what evidence is missing, and whether the result satisfies the requirement.
+
+> **Trust model: AI proposes, deterministic evidence verifies, humans approve.**
+
+## What it does (spec §6)
+
+| Area | Behaviour |
+|---|---|
+| **Source-backed extraction** (F2, F3) | Requirements and acceptance criteria are extracted with the verbatim BRD passage and line span. A quote that isn't in the source is relabelled `ai-proposed`. IDs the model invents are replaced by deterministic IDs. Nothing is auto-approved. |
+| **HVE ingestion** (F5, F6) | Reads HVE Core RPI artifacts in the real format (`.copilot-tracking/{research,plans,changes,reviews}`, pinned to hve-core `cfbba35`), plus code, pytest tests, JUnit XML and git history. Missing fields are recorded as missing, never invented. |
+| **Assurance graph** (F7) | PostgreSQL is the system of record. The graph projection lives in memory or in **Neo4j**. Both pass the same 14-test contract suite. |
+| **Trace links** (F8) | Evidence hierarchy: exact ID → metadata → git / test imports / JUnit → rules / LLM. Rule and LLM links are always `proposed` until a person confirms them; only deterministic evidence makes a link `verified`. |
+| **RTM** (F9) | Green / amber / red per criterion, each with the reason it has that colour. CSV export. |
+| **Test assurance** (F10) | Positive / negative / boundary coverage, missing tests, failing tests (from JUnit only), orphan tests. |
+| **Consistency** (F11) | Deterministic file-size and file-type checks across the requirement, server config, OpenAPI contract and frontend. A decimal-MB reading is flagged as a unit ambiguity. |
+| **Requirement quality** (F4) | Advisory rule checks (vague terms, missing thresholds, several behaviours, untestable, missing failure condition) plus an optional AI review, labelled as such. |
+| **Versioning** (F12) | Change-request documents and human edits create a new version. Old versions are kept as `superseded`, never overwritten. |
+| **Change impact** (F13) | Direct / indirect / possible items (at most 2 hops) with evidence, confidence, recommended action and reviewer. The AI may only explain items, never add them. Each item needs a human decision. |
+| **Stale evidence & approvals** (F14) | Approvals are bound to version and content hash, so they go stale when the wording changes. Carried links stay `stale` until their evidence's content hash changes. |
+| **HVE change package** (F15) | JSON with the Feature 15 fields, plus Markdown ready for `rpi-research`. |
+| **Dashboard & web app** (F16) | React app: dashboard, requirements and drill-down, RTM, trace graph, link review, change impact, coverage, consistency, quality, findings, audit log. Every human decision is audited. |
+
+## Quick start (development)
+
+Prerequisites: Python 3.12+ (developed on 3.14), Node 20+ (developed on 24), and optionally Docker.
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -e ".[dev]"     # Linux/macOS: .venv/bin/python
+python scripts/build_sample_repo.py                  # sample repo with git history + JUnit results
+(cd web && npm ci && npm run build)                  # React app -> web/dist
+
+# run the API, which also serves the web app. SQLite is used when no DATABASE_URL is set.
+HVE_DATABASE_URL=sqlite:///.workspace/hve_assurance.db hve-assurance serve
+# open http://127.0.0.1:8000. API docs: http://127.0.0.1:8000/docs
+```
+
+Optional services:
+
+```bash
+docker compose --env-file .env.docker up -d postgres neo4j  # PostgreSQL 16 on :5433, Neo4j 5 on :7687
+# then e.g.
+DATABASE_URL=postgresql+psycopg://hve:change-me@localhost:5433/hve_assurance HVE_GRAPH_BACKEND=neo4j hve-assurance serve
+```
+
+- For frontend development with hot reload, run `cd web && npm run dev` and open http://localhost:5173. Vite proxies `/api` to :8000.
+- `.env.docker` is any file holding only `KEY=value` lines (it may be empty). Compose stops if `.env` contains anything else.
+
+### Run the whole stack with Docker
+
+```bash
+docker compose --env-file .env.docker up -d --build    # app on http://localhost:8080 (PostgreSQL + Neo4j)
+```
+
+### Configuration (`.env`, see `.env.example`)
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` / `HVE_DATABASE_URL` | PostgreSQL system of record. `HVE_DATABASE_URL` takes precedence. If neither is set, `.workspace/hve_assurance.db` (SQLite) is used, and the UI shows "DB: sqlite (fallback)". |
+| `HVE_GRAPH_BACKEND` | `memory` (default) or `neo4j`. With `neo4j`, the projection is pushed after every write. `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` default to the compose values. |
+| `HVE_LLM_PROVIDER` | `offline` (deterministic rules, no network), `groq` or `azure`. |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Groq OpenAI-compatible API. Default model `openai/gpt-oss-120b`, which supports strict structured outputs. |
+| `AZURE_OPENAI_ENDPOINT` / `_API_KEY` / `_DEPLOYMENT` / `_API_VERSION` | Azure OpenAI. Needs API version ≥ `2024-08-01-preview` and a deployment that supports `json_schema` (gpt-4o 2024-08-06+, gpt-4o-mini, gpt-4.1, o-series). |
+| `HVE_LLM_CACHE` | `on` (default) caches validated LLM answers in `.workspace/llm-cache`; `off` disables. |
+
+LLM calls use strict `json_schema` output. If the provider rejects that, they fall back to JSON mode, then retry once on a validation error. After that the call records a warning and returns nothing. LLM output is always checked by the same verification as the offline rules.
+
+## Demo script (spec §15, about 5 minutes)
+
+1. **Dashboard** → *Run ingestion*. 10 requirements are extracted with source passages. The sample defects show up: 2 missing tests, 1 failing test, 1 orphan test.
+2. **Requirements → REQ-015**:
+   - the BRD passage is highlighted;
+   - the failing `test_infected_document_never_stored` and review finding RV-001 make it red;
+   - the graph shows the full trace.
+3. **Consistency**: the frontend accepts JPG, and OpenAPI declares 10 MB, while REQ-014 says PDF up to 5 MB.
+4. **Link review**: confirm or reject the 6 links that rules or AI proposed. Verified links are locked.
+5. **REQ-014 → Approve v1** as product owner.
+6. **Change impact → Apply CR-002**, which changes REQ-014 to PDF/JPG/PNG up to 10 MB:
+   - v2 is created and v1 is superseded;
+   - the v1 approval is **stale**;
+   - 18 impact items appear: direct, indirect and possible, the frontend found by a rule rather than a link;
+   - five contradictions against v2 (the code still implements v1);
+   - *Confirm all direct*, then download the **HVE change package**.
+7. **REQ-017 → Edit…**: make it measurable. That creates v2 through the same change path, and the quality score goes from 40 to 100.
+8. **Audit log**: every decision is listed with actor, before/after state and comment.
+
+CLI equivalent: `hve-assurance demo` writes `out/before-change/rtm.md`, `out/rtm.md`, `out/change/CR-002-impact.json` and `out/change/CR-002-package.{json,md}`. The demo replays scripted reviewer decisions from `data/kyc_poc/decisions.json`; the system never approves anything itself.
+
+## Evaluation (spec §12)
+
+Metric definitions were fixed before the evaluator was written: [docs/metrics.md](docs/metrics.md).
+Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`). Results per provider are written to `eval/results/`.
+
+Offline (deterministic) baseline, 2026-11-20:
+
+| Metric | Result | Target |
+|---|---|---|
+| Requirement extraction precision / recall | 100% / 100% (the "Regulators may…" trap is not extracted) | — |
+| **Provenance coverage** | **100%** | ≥ 95% |
+| Test→criterion links precision / recall | 100% / 100% | — |
+| **Missing-test detection** recall / precision | **100%** / 100% | ≥ 90% |
+| Contradiction detection precision / recall | 100% / 100% | — |
+| **Impact recall** / **precision** (CR-002) | **100%** / **100%** (18 / 18) | ≥ 80% / ≥ 75% |
+| Impact category accuracy | 100% | — |
+| **Stale-approval detection** | **100%, 0 false** | 100% |
+| Change-package completeness | 100% | — |
+| Automated time: RTM + analysis / impact + package | ≈ 0.1 s / ≈ 0.01 s | ≥ 50% vs. manual — **not measured** |
+
+The results hold without git history (`--repo data/kyc_poc/repo`). The `groq` and `azure` columns appear once keys are configured.
+
+**Read these numbers with care.**
+- The dataset is small: 10 requirements, 13 tests, 1 change request.
+- The same team wrote the ground truth and the system, although the ground truth was written first, with a reason for every expected impact item.
+- The scores show the mechanisms work end to end on this scenario. They do not show generalisation.
+- The time reduction needs a timed manual exercise, which has not been run. No estimate is presented as a measurement.
+
+## Architecture
+
+```
+ BRD / CR documents ─┐                    ┌─> FastAPI ──> React SPA (web/)
+ HVE RPI artifacts ──┤                    │      │
+ code + pytest ──────┼─> ingest/ ─> ai/ ──┼─> assurance/ (RTM, coverage, consistency,
+ JUnit XML ──────────┤   parsers    extraction,   quality, versioning, impact, package)
+ git log ────────────┘              linking │      │
+                                     (offline│Groq│Azure)  db/ PostgreSQL (system of record)
+                                                   │
+                                                   └─> graph/ projection: memory | Neo4j
+```
+
+- **[src/hve_assurance/ingest](src/hve_assurance/ingest):** parsers for the BRD, HVE RPI artifacts, JUnit, code/tests, git and change requests.
+- **[src/hve_assurance/ai](src/hve_assurance/ai):**
+  - providers: offline rules, and Groq / Azure through `openai_compat.py`;
+  - extraction with quote verification;
+  - linking hierarchy;
+  - strict-schema adapter.
+- **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0003`), plus the repository layer.
+- **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
+- **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
+  - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).
+  - axe-core WCAG 2.2 AA audit: 0 violations on every page, light and dark.
+- **[data/kyc_poc](data/kyc_poc):** synthetic KYC dataset with seeded defects, and the [ground truth](data/kyc_poc/ground_truth.json). It contains no real PAN, Aadhaar or customer data.
+
+## Testing
+
+```bash
+.venv/Scripts/python -m pytest          # 195 tests; 194 pass with PostgreSQL + Neo4j up, 1 needs GROQ_API_KEY
+```
+
+Some tests need external services and are skipped when those aren't available:
+
+| Tests | Run when | Command |
+|---|---|---|
+| PostgreSQL variants of the API tests | `TEST_DATABASE_URL` connects (that database is wiped) | `TEST_DATABASE_URL=postgresql+psycopg://hve:change-me@localhost:5433/hve_assurance_test pytest tests/api` |
+| Neo4j contract and projection tests | Neo4j is reachable | — |
+| Live Groq test | `GROQ_API_KEY` is set | — |
+
+- Browser end-to-end and accessibility checks (Playwright + the installed Edge or Chrome): `python scripts/e2e/run_all.py`, with the app running on :8000.
+
+## Limitations and future work
+
+- **One project, one change scenario.** Jira, Azure DevOps and Confluence connectors, multiple repositories, and portfolio reporting are future work.
+- **Small, self-authored evaluation dataset.** A held-out dataset and a timed manual baseline are needed before making claims beyond this scenario.
+- **Consistency checks** cover file size and file type deterministically. General contradictions (ADR vs. plan, performance thresholds) are a stretch goal.
+- **No authentication.** The reviewer name is self-declared, and every action is still audited. SSO and role-based approval (spec §14 multi-role) are future work.
+- **Assertion-level verification** of whether a test really checks its criterion relies on declared IDs, rules and the LLM. Mutation testing would be stronger.
+- **Generated HVE artifacts** follow hve-core `cfbba35`. Template changes upstream may need parser updates; missing fields surface as warnings.
+
+See [docs/hve-format.md](docs/hve-format.md) for the HVE artifact formats and [CLAUDE.md](CLAUDE.md) for the project invariants.
