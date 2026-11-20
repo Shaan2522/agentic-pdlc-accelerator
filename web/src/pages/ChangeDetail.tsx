@@ -25,16 +25,16 @@ import { useActor, useProject } from "../project";
 
 const LABEL_ICON: Record<string, Icon> = {
   Approval: SealCheck, HVETask: GitBranch, PlanStep: ListChecks, CodeArtifact: Code, TestCase: Flask,
-  Source: FileText, ReviewFinding: Warning,
+  Source: FileText, ReviewFinding: Warning, Document: FileText,
 };
 const LABEL_NAME: Record<string, string> = {
   Approval: "Approval", HVETask: "HVE task", PlanStep: "Plan step", CodeArtifact: "Code", TestCase: "Test",
-  Source: "Source document", ReviewFinding: "Review finding",
+  Source: "Source document", ReviewFinding: "Review finding", Document: "Document", File: "File",
 };
 const CATEGORY_TEXT: Record<string, string> = {
   direct: "Explicitly linked to the requirement or its criteria by evidence-backed links.",
   indirect: "Connected through the implementing task's plan steps or the code the affected tests import.",
-  possible: "Reached only through proposed links, or flagged by deterministic rules (old limits, old file types).",
+  possible: "Reached only through proposed links, flagged by deterministic rules (old limits, old file types), or found outside the graph by the impact-analyst agent with a verified citation.",
 };
 
 function ItemCard({ item, crId, actor }: { item: ImpactItem; crId: string; actor: string }) {
@@ -59,6 +59,11 @@ function ItemCard({ item, crId, actor }: { item: ImpactItem; crId: string; actor
         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{LABEL_NAME[item.label] ?? item.label}</span>
         <span className="min-w-0 break-all font-mono text-sm font-semibold">{item.title}</span>
         <span className="text-xs tabular-nums text-muted-foreground">confidence {item.confidence.toFixed(2)}</span>
+        {item.origin === "agent" && (
+          <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800 dark:bg-violet-950 dark:text-violet-300">
+            <Robot size={12} aria-hidden /> agent-proposed · citation verified
+          </span>
+        )}
         <span className="ml-auto">{statusPill}</span>
       </div>
       <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">{item.evidence.map((e) => <li key={e}>{e}</li>)}</ul>
@@ -190,7 +195,7 @@ export default function ChangeDetail() {
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 id="impact" className="text-base font-semibold">Impact ({d.items.length} artifacts, {d.decided} reviewed)</h2>
-                <p className="text-sm text-muted-foreground">Selected by graph evidence and deterministic rules. Every item stays proposed until a person decides.</p>
+                <p className="text-sm text-muted-foreground">Selected by graph evidence and deterministic rules, plus cited, verified finds of the impact-analyst agent outside the graph. Every item stays proposed until a person decides.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Reviewer</span>

@@ -36,6 +36,7 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 - Tool parameter schemas are pydantic's own (`tool_schema`), not the all-required strict form: Groq validates tool arguments server-side and rejects missing fields. A provider rejection is fed back to the model.
 - Agent output never bypasses verification. The requirements analyst submits passages only; `integrate()` runs them through `ai/extraction.py`, which reads IDs and criteria from the source.
 - The trace investigator (`trace_investigator.py`) assesses proposed links, drafts tests for untested source criteria and reviews orphan tests. `review()` verifies its citations and draft-test checks. Its proposals live in `agent_proposals` and never change a link or the repository. With an LLM it runs one short conversation per item.
+- The impact analyst (`impact_analyst.py`) runs after `analyse_impact` for every change request. It proposes affected files outside the graph, each with a citation that `review()` verifies. These become `possible` items with `origin="agent"` (`impact_items.origin`, migration 0006). It never removes or re-categorises deterministic items. Ground-truth impact entries with `outside_graph: true` are reachable only by the agent; `tests/test_change.py` scores the deterministic analysis without them.
 - Runs are stored in `agent_runs` (one row per run, full trace) and listed at `/api/projects/{id}/agent-runs` and on the Agent runs page.
 
 ## Invariants (never break these)

@@ -443,6 +443,7 @@ class ImpactItemOut(BaseModel):
     explanation_source: str | None
     status: str
     decided_by: str | None
+    origin: str = "deterministic"
 
 
 class ChangeRequestOut(BaseModel):

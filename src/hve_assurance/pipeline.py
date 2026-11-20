@@ -223,6 +223,28 @@ def record_approval(store: GraphStore, rv: RequirementVersion, approver: str, ro
     mapping.load_requirement(store, rv, is_current=True)
 
 
+def run_impact_analyst(store: GraphStore, diff, report: ImpactReport, repo: Path | None, documents: list,
+                       provider: LLMProvider, agent_runs: list | None = None):
+    """Impact-analyst agent: proposes affected artifacts outside the graph (cited, verified, ``possible``)."""
+    from hve_assurance.agents.impact_analyst import ImpactAnalyst, merge_items
+    from hve_assurance.agents.runtime import brain_for
+
+    if repo is None:
+        return None
+    agent = ImpactAnalyst(store, diff, report, repo, documents)
+    agent_run = agent.run(f"Find artifacts affected by {diff.cr_id} ({diff.requirement_id} v{diff.from_version} -> "
+                          f"v{diff.to_version}) that the impact list of {len(report.items)} item(s) does not contain.",
+                          brain_for(provider, agent.policy))
+    reviewed = agent.review(agent_run.output, agent_run.id) if agent_run.status == "completed" else \
+        {"items": [], "dropped": [], "summary": {}}
+    merge_items(report, reviewed["items"])
+    agent_run.output = {**(agent_run.output or {}), "added": [i.title for i in reviewed["items"]],
+                        "dropped": reviewed["dropped"], "summary": reviewed["summary"], "subject": diff.cr_id}
+    if agent_runs is not None:
+        agent_runs.append(agent_run)
+    return agent_run
+
+
 def apply_change(run: AssuranceRun, store: GraphStore, cr_path: Path, provider: LLMProvider) -> ChangeResult:
     """Apply a change request in the graph: new version, superseded old version, impact, stale evidence, package."""
     cr = parse_change_request(cr_path, run.dataset)
@@ -232,6 +254,7 @@ def apply_change(run: AssuranceRun, store: GraphStore, cr_path: Path, provider: 
     new, diff = apply_change_request(old, cr)
     constraints = extract_constraints(run.repo, run.scan) if run.repo else []
     impact = analyse_impact(store, diff, constraints, provider)
+    run_impact_analyst(store, diff, impact, run.repo, run.documents, provider, run.agent_runs)
 
     old.review_status = ReviewStatus.SUPERSEDED
     mapping.load_requirement(store, old, is_current=False)

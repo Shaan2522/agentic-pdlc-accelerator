@@ -12,7 +12,9 @@ Starting point: the superseded requirement version (its links carry the existing
              limit, or a file the same task touched for other requirements.
 Traversal never exceeds two hops. Items rank by category, then confidence.
 
-An LLM may add explanations to already-selected items; it can never add items (precision).
+An LLM may add explanations to already-selected items; it can never add items here (precision). The separate
+impact-analyst agent may add ``possible`` items outside the graph, each backed by a verified citation and
+labelled ``origin="agent"``.
 Every item stays ``proposed`` until a human confirms it or marks it not affected.
 """
 
@@ -48,6 +50,7 @@ class ImpactItem:
     explanation_source: str | None = None
     rank: int = 0
     status: str = "proposed"          # proposed | confirmed | not-affected (human decision)
+    origin: str = "deterministic"     # deterministic (graph + rules) | agent (impact-analyst, cited and verified)
 
     def as_dict(self) -> dict:
         return asdict(self)

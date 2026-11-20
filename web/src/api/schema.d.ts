@@ -1213,6 +1213,11 @@ export interface components {
             status: string;
             /** Decided By */
             decided_by: string | null;
+            /**
+             * Origin
+             * @default deterministic
+             */
+            origin: string;
         };
         /** IngestRequest */
         IngestRequest: {

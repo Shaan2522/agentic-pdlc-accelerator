@@ -69,8 +69,11 @@ def build_package(cr: ParsedChangeRequest, old: RequirementVersion, new: Require
                       "change": "modified" if ac.id in diff.criteria_modified else
                       "added" if ac.id in diff.criteria_added else "unchanged"} for ac in new.acceptance_criteria],
         "candidate_components": list(dict.fromkeys(component_name(i.title) for i in code)),
-        "candidate_files": [{"path": i.title, "impact": i.category, "confidence": i.confidence, "why": i.evidence[0]}
-                            for i in code],
+        "candidate_files": [{"path": i.title, "impact": i.category, "confidence": i.confidence, "why": i.evidence[0],
+                             "origin": i.origin} for i in code],
+        "documents_to_update": [{"path": i.title, "why": i.evidence[0], "origin": i.origin,
+                                 "action": i.recommended_action}
+                                for i in report.items if i.label in ("Document", "File")],
         "tests_to_review": [{"test": i.title, "impact": i.category, "action": i.recommended_action} for i in tests],
         "hve_tasks": [i.title for i in report.items if i.label == "HVETask"],
         "stale_approvals": [i.title for i in report.items if i.label == "Approval"],
@@ -103,6 +106,10 @@ def render_markdown(pkg: dict) -> str:
     lines += [f"- **{c['id']}** ({c['change']}, {c['kind']}): {c['text']}" for c in pkg["criteria"]]
     lines += ["", "## Candidate files (ranked)", "", "| File | Impact | Confidence | Why |", "|---|---|---|---|"]
     lines += [f"| `{f['path']}` | {f['impact']} | {f['confidence']:.2f} | {f['why']} |" for f in pkg["candidate_files"]]
+    if pkg.get("documents_to_update"):
+        lines += ["", "## Documents to update", ""]
+        lines += [f"- `{d['path']}`{' (agent-proposed, citation verified)' if d['origin'] == 'agent' else ''}: "
+                  f"{d['why']}" for d in pkg["documents_to_update"]]
     lines += ["", "**Components:** " + (", ".join(pkg["candidate_components"]) or "none"), "",
               "## Tests to review", ""]
     lines += [f"- `{t['test']}` ({t['impact']}): {t['action']}" for t in pkg["tests_to_review"]] or ["- none"]

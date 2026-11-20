@@ -39,6 +39,7 @@ It runs once per LLM provider (`offline`, `groq`, `azure`). Results are written 
 | 8 | Contradiction detection | (requirement, artifact) pair, kind `contradiction`, baseline version | TP = pair in GT `inconsistencies` | P, R | — |
 | 9 | **Impact recall** | GT `expected_impact` entry for CR-002 | TP = matched by ≥ 1 impact item | TP / GT | **≥ 80%** |
 | 10 | **Impact precision** | impact item | TP = matches a GT entry; FP = matches none | TP / items | **≥ 75%** |
+| 9b | Impact recall without agents | GT `expected_impact` entry | as metric 9, scored on items with `origin = deterministic` only | TP / GT | — (shows the impact-analyst agent's contribution) |
 | 11 | Impact category accuracy | matched impact item | correct = category equals GT category | correct / matched | — |
 | 12 | **Stale-approval detection** | approval of a changed requirement version | TP = GT `stale_approvals` entry reported stale; FP = an approval of an *unchanged* requirement reported stale | recall = TP / GT; FP count | **100%, 0 FP** |
 | 13 | Change-package completeness | spec Feature 15 field | complete = present and non-empty: change_request_id, requirement_id, old/new requirement, reason, affected_criteria, candidate_components, candidate_files, tests_to_review, open_questions, required_validations, definition_of_done; plus `affected_criteria` equals GT `criteria_modified` | complete / 12 | 100% |

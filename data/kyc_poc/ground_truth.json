@@ -7,7 +7,8 @@
       "Manually authored ground truth. Do not regenerate from system output.",
       "Document paths are relative to data/kyc_poc/. Line numbers are 1-based and inclusive.",
       "Untagged requirements are matched by overlapping source line span; expected_id is the pointer-derived ID (ids.derived_requirement_id).",
-      "Sections for links, tests, impact and approvals are added in later build steps."
+      "Sections for links, tests, impact and approvals are added in later build steps.",
+      "expected_impact items with outside_graph=true are not linked in the trace graph; only a repository search (the impact-analyst agent) can find them."
     ]
   },
   "source_document": "brd/KYC_BRD_v1.md",
@@ -541,6 +542,20 @@
           "match": "src/kyc/storage.py",
           "category": "possible",
           "why": "storage estimates for larger files"
+        },
+        {
+          "label": "Document",
+          "match": "docs/customer-faq.md",
+          "category": "possible",
+          "why": "help-centre FAQ tells customers 'PDF files only', 'at most 5 MB'",
+          "outside_graph": true
+        },
+        {
+          "label": "Document",
+          "match": "docs/support-macros.md",
+          "category": "possible",
+          "why": "support reply asks for 'a PDF of no more than 5 MB'",
+          "outside_graph": true
         }
       ],
       "not_impacted": [
@@ -550,7 +565,8 @@
         "test_clean_document_stored_after_scan",
         "test_stored_object_encrypted_aes256",
         "src/kyc/audit.py",
-        "HVE-TASK-008"
+        "HVE-TASK-008",
+        "docs/release-notes.md"
       ],
       "contradictions_after_change": {
         "api/openapi.yaml": [

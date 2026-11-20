@@ -243,6 +243,7 @@ class ImpactItemRow(Base):
     explanation: Mapped[str | None] = mapped_column(Text)
     explanation_source: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(16), default="proposed")  # proposed | confirmed | not-affected
+    origin: Mapped[str] = mapped_column(String(16), default="deterministic", server_default="deterministic")
     decided_by: Mapped[str | None] = mapped_column(String(100))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

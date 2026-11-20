@@ -159,7 +159,7 @@ The offline results hold without git history (`--repo data/kyc_poc/repo`). The `
   - linking hierarchy;
   - strict-schema adapter.
 - **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
-- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0005`), plus the repository layer.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0006`), plus the repository layer.
 - **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
 - **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
   - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).
@@ -172,7 +172,7 @@ Agents investigate and **propose**; they never decide. They run in [src/hve_assu
 
 - **Runtime ([runtime.py](src/hve_assurance/agents/runtime.py)):** a bounded loop of reason, call a tool, observe the result, repeat.
   - Tools are read-only. The final answer is a `submit` call validated by a pydantic model; an invalid submission goes back to the agent with the error.
-  - Budgets: 20 steps and 40 tool calls by default; two turns before the step budget runs out, the model is told to submit. A provider outage marks the run `failed` and never breaks ingestion.
+  - Budgets: 20 steps and 40 tool calls by default; two turns before the step budget runs out, the model is told to submit, and on the last turn only `submit` is offered. If the provider says a request is too large (HTTP 413), older tool results are elided and the call is retried. A provider outage marks the run `failed` and never breaks ingestion.
   - Two brains drive the same loop. `LLMBrain` uses real tool calling (Groq now, Azure later); each turn is cached. `ScriptedBrain` is a deterministic offline procedure using the same tools.
   - Every step is stored in `agent_runs` (migration `0004`) and shown on the **Agent runs** page.
 - **Requirements analyst ([requirements_analyst.py](src/hve_assurance/agents/requirements_analyst.py)):** runs after the first extraction pass, for each document.
@@ -188,12 +188,22 @@ Agents investigate and **propose**; they never decide. They run in [src/hve_assu
   - The offline policy matches the ground truth: 6 of 6 proposed links "supports", every citation verified; skipped draft tests for AC-018-01/02, because no notification code exists; and `test_filename_sanitized` has no matching criterion.
   - **Live result (Groq `gpt-oss-20b`):** the model agreed with the ground truth on every link it assessed (6 of 6 in one run). Once citations were required, it cited real lines, including code it had found itself (`src/kyc/upload_validator.py:24`, `src/kyc/config.py:3`); 11 of 12 citations verified, and the one paraphrased multi-line quote was flagged as not verified. Malformed tool calls (schema mismatches, unparseable JSON) went back to the model, which corrected them. Lessons built into the runtime: one conversation per item (the single-conversation version used 82k tokens), required citations, the step-budget warning, and only `submit` offered on the last turn. Groq's free tier allows 200k tokens a day per model; when that ran out, the run stopped and the remaining items stayed open.
   - UI: **Trace investigation** page; link verdicts also appear on **Link review**.
-- **Planned:** an impact analyst (finds affected artifacts outside the graph). An HVE orchestrator needs a real HVE Core and Copilot setup.
+- **Impact analyst ([impact_analyst.py](src/hve_assurance/agents/impact_analyst.py)):** runs after the deterministic impact analysis of every change request (CLI, API, and edits made in the UI).
+  - Gap it closes: the graph and the constraint rules only reach linked artifacts. Help-centre text, support replies or UI copy can still state the old behaviour with no trace link.
+  - Read-only tools: `get_change`, `list_impact`, `search_repo`, `read_file` and `graph_neighbors`.
+  - It submits extra files, each with a reason and at least one cited passage. `review()` keeps an addition only when every citation is found at the cited lines in that file, the file exists, and it is not already covered. Historical HVE records under `.copilot-tracking/` are excluded, because the HVE task item covers them.
+  - What passes becomes a `possible` impact item with `origin=agent`, shown as "agent-proposed · citation verified" on the change page and listed under "Documents to update" in the HVE change package. Deterministic items are never removed or re-categorised. A human marks each item affected or not affected, as with any other impact item.
+  - The offline policy searches for the old values: the old size written as text or bytes, and `only <old types>` phrasing.
+  - Sample data: two docs state the old rule (`docs/customer-faq.md`, `docs/support-macros.md`), and one decoy mentions PDF without a limit (`docs/release-notes.md`). The ground truth marks the first two as `outside_graph`.
+  - Evaluation: impact recall is **90% without the agent and 100% with it**; both agent items are correct and the decoy is not flagged.
+  - **Live (Groq `qwen/qwen3.8-27b`):** the model searched for the old size and the "PDF only" phrasing, read both docs and nothing else that mattered, then explored further until its conversation exceeded the provider's 7,000 input-tokens-per-minute limit (HTTP 413). The runtime now replaces older tool results with a short "elided" note and retries in that case. On the re-run the compaction kicked in once and the model recovered. It proposed exactly `docs/customer-faq.md` and `docs/support-macros.md`, both citations verified and nothing dropped. It also read the decoy `docs/release-notes.md` and correctly left it out (23 tool calls, 9 LLM calls, about 31k tokens). Groq rejected a few malformed tool calls (invented tool names, a missing argument); each went back to the model, which corrected it.
+  - Migration `0006` adds `impact_items.origin`.
+- **Planned:** an HVE orchestrator needs a real HVE Core and Copilot setup. Until then it is out of scope.
 
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 219 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 228 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:

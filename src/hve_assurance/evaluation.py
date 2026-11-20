@@ -130,6 +130,16 @@ def evaluate(dataset: Path, provider: LLMProvider | str = "offline", repo: Path 
         "missed": [e["match"] for e in sc["expected_impact"] if e not in found],
         "unexpected": [i.title for i in items if i.key not in matched_keys],
         "not_impacted_violations": [t for t in sc["not_impacted"] if any(i.title == t for i in items)]}
+    # contribution of the impact-analyst agent: the same scoring on the deterministic items alone
+    det = [i for i in items if i.origin == "deterministic"]
+    agent_items = [i for i in items if i.origin == "agent"]
+    det_found = [e for e in sc["expected_impact"] if any(i in det for i in hits(e))]
+    m_["impact"]["without_agents"] = {"recall": round(len(det_found) / len(sc["expected_impact"]), 4),
+                                      "predicted": len(det)}
+    m_["impact"]["agent"] = {"proposed": len(agent_items),
+                             "correct": sum(1 for i in agent_items if i.key in matched_keys),
+                             "outside_graph_found": sum(1 for e in sc["expected_impact"]
+                                                        if e.get("outside_graph") and e in found)}
 
     # 12 stale approvals ------------------------------------------------------------------------
     current_hash = {n["requirement_id"]: n.get("content_hash") for n in m.current_requirements(store)}
@@ -181,6 +191,10 @@ def render_table(results: list[dict]) -> str:
              row("Contradiction detection P / R", lambda m: f"{pct(m['contradiction_detection']['precision'])} / {pct(m['contradiction_detection']['recall'])}"),
              row("**Impact recall** (≥80%)", lambda m: pct(m["impact"]["recall"])),
              row("**Impact precision** (≥75%)", lambda m: pct(m["impact"]["precision"])),
+             row("Impact recall without agents / agent items correct", lambda m: (
+                 f"{pct(m['impact']['without_agents']['recall'])} / "
+                 f"{m['impact']['agent']['correct']} of {m['impact']['agent']['proposed']}")
+                 if "without_agents" in m["impact"] else "n/a (older run)"),
              row("Impact category accuracy", lambda m: pct(m["impact"]["category_accuracy"])),
              row("**Stale-approval detection** (100%, 0 false)", lambda m: f"{pct(m['stale_approvals']['recall'])}, {len(m['stale_approvals']['false_stale'])} false"),
              row("Change-package completeness", lambda m: pct(m["package_completeness"])),

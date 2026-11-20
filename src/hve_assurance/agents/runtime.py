@@ -29,6 +29,7 @@ from hve_assurance.models import utcnow
 
 log = logging.getLogger("hve_assurance.agents")
 RESULT_CHARS = 6000
+ELIDED = '{"elided": "older tool result removed to fit the provider limit; call the tool again if you need it"}'
 SUBMIT = "submit"
 
 
@@ -150,14 +151,28 @@ class LLMBrain:
         brain.label = self.label
         return brain
 
+    def _compact(self, keep_last: int = 2) -> bool:
+        """Elide older tool results (the provider said the request is too large). Returns False if nothing left."""
+        tool_idx = [i for i, msg in enumerate(self.messages) if msg["role"] == "tool"]
+        changed = False
+        for i in tool_idx[:-keep_last] if keep_last else tool_idx:
+            if not self.messages[i]["content"].startswith('{"elided"'):
+                self.messages[i] = {**self.messages[i], "content": ELIDED}
+                changed = True
+        return changed
+
     def _complete(self, tools: list[dict], rejected: list[str]) -> dict:
         for _ in range(3):
             try:
                 return self._complete_once(tools)
-            except openai.BadRequestError as exc:
+            except openai.APIStatusError as exc:
+                if exc.status_code == 413 and (self._compact() or self._compact(keep_last=0)):
+                    # Request too large for the provider's per-minute limit: older tool results were elided.
+                    rejected.append("request too large for the provider: older tool results were elided")
+                    continue
                 text = str(exc)
                 low = text.lower()
-                if "tool" not in low or not ("valid" in low or "parse" in low):
+                if exc.status_code != 400 or "tool" not in low or not ("valid" in low or "parse" in low):
                     raise
                 # The provider refused the model's own tool call (schema mismatch): tell the model, let it retry.
                 rejected.append(text[:600])
@@ -273,7 +288,8 @@ class Agent:
             nudges = 0
             for step_no in range(self.max_steps):
                 for msg in decision.rejected:
-                    run.add("error", content=f"Provider rejected a tool call; returned to the model: {msg[:400]}")
+                    run.add("error", content=(f"Provider: {msg}" if msg.startswith("request too large") else
+                                              f"Provider rejected a tool call; returned to the model: {msg[:400]}"))
                 if decision.thought:
                     run.add("reasoning", content=decision.thought.strip()[:2000])
                 if not decision.calls:

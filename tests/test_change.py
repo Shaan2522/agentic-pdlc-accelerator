@@ -95,7 +95,9 @@ def _match(items, exp):
 
 def test_impact_matches_ground_truth(world, cr, scenario):
     report = _impact(world, cr)
-    expected = scenario["expected_impact"]
+    # the deterministic analysis covers what the graph and rules can reach; outside-graph items are the
+    # impact-analyst agent's job (tests/test_impact_analyst.py, evaluation)
+    expected = [e for e in scenario["expected_impact"] if not e.get("outside_graph")]
     found = [e for e in expected if _match(report.items, e)]
     recall = len(found) / len(expected)
     matched = {i.key for e in expected for i in _match(report.items, e)}

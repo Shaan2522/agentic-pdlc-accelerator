@@ -81,7 +81,11 @@ def demo(
     for a in run.agent_runs:
         out = a.output or {}
         added, summary = out.get("added", []), out.get("summary") or {}
-        if summary:
+        if a.agent == "impact-analyst":
+            what = (f"{out.get('subject')}: proposed {len(added)} additional impact item(s)"
+                    + (f" ({', '.join(added)})" if added else "")
+                    + (f", dropped {len(out.get('dropped', []))}" if out.get("dropped") else ""))
+        elif summary:
             what = (f"assessed {summary.get('link-assessment', 0)} proposed link(s), drafted "
                     f"{summary.get('test-stub', 0)} test(s), reviewed {summary.get('orphan-test', 0)} orphan test(s)")
             verdicts = Counter(p["verdict"] for p in out.get("proposals", []) if p["kind"] == "link-assessment")

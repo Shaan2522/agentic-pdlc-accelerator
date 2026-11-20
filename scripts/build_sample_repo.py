@@ -37,6 +37,7 @@ COMMITS: list[tuple[str, list[str], str]] = [
     ("HVE-TASK-008 P01-T03: keyboard-operable upload form",
      ["frontend/upload_form.js"], "2026-11-12T17:00:00+00:00"),
     ("docs: HVE RPI tracking artifacts", [".copilot-tracking"], "2026-11-13T09:00:00+00:00"),
+    ("docs: customer help centre, support macros and release notes", ["docs"], "2026-11-13T09:30:00+00:00"),
 ]
 AUTHOR = ("HVE Sample Bot", "sample-bot@example.invalid")
 

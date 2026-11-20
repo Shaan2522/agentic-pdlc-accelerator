@@ -28,6 +28,7 @@ from hve_assurance.db.models import (
     Project,
     RequirementVersionRow,
     Run,
+    SourceDocument,
     TraceLinkRow,
 )
 from hve_assurance.graph import mapping
@@ -38,7 +39,14 @@ from hve_assurance.ingest.code_scanner import RepoScan
 from hve_assurance.ingest.cr_parser import discover_change_requests, parse_change_request
 from hve_assurance.models import CodeArtifact, Finding, ReviewStatus, Severity, utcnow
 from hve_assurance.agents.trace_investigator import LinkView
-from hve_assurance.pipeline import analyse, ingest_and_extract, ingest_repository, investigate_traces, resolve_repo
+from hve_assurance.pipeline import (
+    analyse,
+    ingest_and_extract,
+    ingest_repository,
+    investigate_traces,
+    resolve_repo,
+    run_impact_analyst,
+)
 
 DEFAULT_PROJECT = {"id": "KYC-POC", "name": "KYC document upload (synthetic PoC)",
                    "dataset_path": "data/kyc_poc", "repo_path": None}
@@ -242,6 +250,11 @@ def _apply_parsed_change(session: Session, project: Project, cr, actor: str,
     store = build_projection(session, project.id).store
     constraints = _repo_constraints(session, project)
     report = analyse_impact(store, diff, constraints, provider)
+    latest = repo_db.latest_run(session, project.id)
+    repo = Path(latest.repo_path) if latest and latest.repo_path and Path(latest.repo_path).exists() else None
+    documents = list(session.scalars(select(SourceDocument).where(SourceDocument.project_id == project.id,
+                                                                  SourceDocument.is_current.is_(True))))
+    impact_agent = run_impact_analyst(store, diff, report, repo, documents, provider)
 
     # --- requirement history: old version superseded, new version appended (never overwritten)
     before = {"version": current_row.version, "review_status": current_row.review_status}
@@ -268,17 +281,20 @@ def _apply_parsed_change(session: Session, project: Project, cr, actor: str,
         to_version=diff.to_version, document_path=cr.path, content_hash=cr.content_hash,
         payload={"reason": cr.reason, "requestor": cr.requestor, "date": cr.date, "category": cr.category,
                  "open_questions": cr.open_questions, "ac_changes": cr.ac_changes, "warnings": cr.warnings,
-                 "diff": diff.as_dict(), "stale_approvals": report.stale_approvals},
+                 "diff": diff.as_dict(), "stale_approvals": report.stale_approvals,
+                 "impact_agent_run": impact_agent.id if impact_agent else None},
         impact_summary=report.summary, applied_by=actor, applied_at=utcnow(), provider=provider.name)
     session.add(row)
     session.flush()
+    if impact_agent is not None:
+        repo_db.persist_agent_runs(session, project.id, None, [impact_agent])
     for item in report.items:
         session.add(ImpactItemRow(
             project_id=project.id, change_request_id=row.id, artifact_key=item.key, label=item.label,
             title=item.title, category=item.category, confidence=item.confidence, rank=item.rank,
             evidence=item.evidence, paths=item.paths, recommended_action=item.recommended_action,
             reviewer=item.reviewer, explanation=item.explanation, explanation_source=item.explanation_source,
-            status="proposed"))
+            status="proposed", origin=item.origin))
     package = build_package(cr, old, new, report, [f.message for f in contradictions if f.kind == "contradiction"])
     session.add(ChangePackageRow(project_id=project.id, change_request_id=row.id, payload=package,
                                  markdown=render_markdown(package)))

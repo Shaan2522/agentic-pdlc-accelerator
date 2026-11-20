@@ -26,15 +26,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import BaseModel, Field
 
+from hve_assurance.agents.repo_tools import (
+    Citation,
+    FileArgs,
+    RepoFiles,
+    SearchArgs,
+)
 from hve_assurance.agents.runtime import Agent, AgentRun, LLMBrain, NoArgs, Policy, ScriptedBrain, Tool
 from hve_assurance.ai.offline import tokens
 from hve_assurance.assurance.coverage import ACTIVE, FAILURE_WORDS
 from hve_assurance.graph import mapping as m
 from hve_assurance.ingest.code_scanner import _is_test_file, _resolve_module, _tests_in
 from hve_assurance.models import utcnow
-from hve_assurance.textnorm import find_quote, normalize
 
 SYSTEM = """You are the Trace Investigator agent in a requirements-assurance tool. Links, coverage and tests have
 already been computed deterministically. You investigate ONE open traceability item at a time and propose;
@@ -64,14 +69,9 @@ ITEM_TOOLS = {
 ITEM_MAX_STEPS = {"link": 6, "criterion": 10, "orphan": 6}
 ITEM_MAX_TOOL_CALLS = 16
 
-TEXT_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".yaml", ".yml", ".json", ".md", ".ini", ".toml", ".cfg",
-                 ".txt", ".html"}
-SKIP_DIRS = {".git", "__pycache__", "node_modules", ".pytest_cache", ".venv", "test-results"}
-MAX_FILE_BYTES = 300_000
 TEST_VERIFIES = "test verifies criterion"
 REQ_ADDRESSED = "requirement addressed by HVE task"
 STEP_REF = re.compile(r"\b(P\d+-T\d+)\b")
-LINE_PREFIX = re.compile(r"^\s*\d+\| ?")
 NEGATIVE_ASSERT = re.compile(r"\bnot\b|!=|\b4\d\d\b|\braises\b")
 
 
@@ -119,19 +119,6 @@ class PlanStepArgs(BaseModel):
     step_id: str = Field(description="Plan step ID, e.g. P01-T02")
 
 
-class FileArgs(BaseModel):
-    path: str = Field(description="Repository-relative path (or the requirements document path)")
-    start: int = Field(1, ge=1, validation_alias=AliasChoices("start", "line_start"), description="First line (1-based)")
-    end: int | None = Field(None, validation_alias=AliasChoices("end", "line_end"),
-                            description="Last line (inclusive); at most 150 lines are returned")
-
-
-class SearchArgs(BaseModel):
-    pattern: str = Field(description="Case-insensitive regular expression or plain text")
-    scope: Literal["code", "tests", "hve", "requirements", "all"] = Field(
-        "all", description="code = non-test source files; hve = HVE RPI artifacts; requirements = BRD documents")
-
-
 class TextArgs(BaseModel):
     text: str = Field(description="Behaviour to look for, e.g. a test name and docstring")
 
@@ -143,13 +130,6 @@ class StubArgs(BaseModel):
 
 
 # ----------------------------------------------------------------------------------------- submission
-
-
-class Citation(BaseModel):
-    path: str
-    line_start: int
-    line_end: int | None = None
-    quote: str = Field(description="Verbatim text from the cited lines")
 
 
 class LinkAssessment(BaseModel):
@@ -184,7 +164,7 @@ class InvestigatorOutput(BaseModel):
 # ----------------------------------------------------------------------------------------- the agent
 
 
-class TraceInvestigator(Agent):
+class TraceInvestigator(RepoFiles, Agent):
     name = "trace-investigator"
     system_prompt = SYSTEM
     output_model = InvestigatorOutput
@@ -193,10 +173,8 @@ class TraceInvestigator(Agent):
 
     def __init__(self, repo: Path | None, documents: list, requirements: list, scan, executions: list, steps: list,
                  links: list[LinkView]):
-        self.repo = repo
+        self.init_files(repo, documents)
         self.scan = scan
-        self.files = self._load_files(repo, documents)
-        self.doc_paths = {doc.path for doc in documents}
         self.requirements = {r.id: r for r in requirements if getattr(r.review_status, "value", r.review_status)
                              not in ("rejected", "superseded")}
         self.criteria = {ac.id: (rv, ac) for rv in self.requirements.values() for ac in rv.acceptance_criteria}
@@ -221,22 +199,6 @@ class TraceInvestigator(Agent):
         self.orphans = sorted(t for t in self.tests if t not in tested)
 
     # ------------------------------------------------------------------ inputs
-    @staticmethod
-    def _load_files(repo: Path | None, documents: list) -> dict[str, str]:
-        files: dict[str, str] = {}
-        if repo is not None and repo.exists():
-            for p in sorted(repo.rglob("*")):
-                rel = p.relative_to(repo)
-                if (p.is_file() and p.suffix.lower() in TEXT_SUFFIXES and not SKIP_DIRS & set(rel.parts)
-                        and p.stat().st_size <= MAX_FILE_BYTES):
-                    try:
-                        files[rel.as_posix()] = p.read_text(encoding="utf-8")
-                    except UnicodeDecodeError:
-                        continue
-        for doc in documents:
-            files[doc.path] = doc.text
-        return files
-
     def _describable(self, ln: LinkView) -> bool:
         if ln.rel_type == m.VERIFIES:
             return ln.src_key.removeprefix("TEST:") in self.tests and _versionless(ln.dst_key) in self.criteria
@@ -252,14 +214,6 @@ class TraceInvestigator(Agent):
         step = STEP_REF.match(ln.evidence or "")
         return {**base, "relation": REQ_ADDRESSED, "requirement_id": _versionless(ln.src_key),
                 "task_id": ln.dst_key.removeprefix("TASK:"), "step_id": step.group(1) if step else None}
-
-    @staticmethod
-    def _norm_path(path: str) -> str:
-        return path.replace("\\", "/").strip().removeprefix("./")
-
-    @staticmethod
-    def _numbered(lines: list[str], start: int, end: int) -> str:
-        return "\n".join(f"{i:>4}| {lines[i - 1]}" for i in range(start, end + 1))
 
     def _source(self, artifact) -> dict | None:
         p = artifact.source_pointer
@@ -321,46 +275,6 @@ class TraceInvestigator(Agent):
         end = min(end, start + 60)
         return {"task_id": a.task_id, "step_id": a.step_id, "path": step.source, "line_start": start, "line_end": end,
                 "requirement_ids": step.requirement_ids, "text": self._numbered(lines, start, end)}
-
-    def read_file(self, a: FileArgs) -> dict:
-        path = self._norm_path(a.path)
-        text = self.files.get(path)
-        if text is None:
-            return {"error": f"no readable file {path!r}; use search_repo to find paths"}
-        lines = text.splitlines()
-        start = min(a.start, max(len(lines), 1))
-        end = min(a.end or start + 149, start + 149, len(lines))
-        return {"path": path, "line_start": start, "line_end": end, "total_lines": len(lines),
-                "text": self._numbered(lines, start, end) if lines else ""}
-
-    def _in_scope(self, path: str, scope: str) -> bool:
-        hve = path.startswith(".copilot-tracking/")
-        doc = path in self.doc_paths
-        if scope == "all":
-            return True
-        if scope == "requirements":
-            return doc
-        if scope == "hve":
-            return hve
-        if scope == "tests":
-            return _is_test_file(path)
-        return not (hve or doc or _is_test_file(path) or path.endswith(".md"))
-
-    def search_repo(self, a: SearchArgs) -> dict:
-        try:
-            rx = re.compile(a.pattern, re.I)
-        except re.error:
-            rx = re.compile(re.escape(a.pattern), re.I)
-        hits, total = [], 0
-        for path, text in self.files.items():
-            if not self._in_scope(path, a.scope):
-                continue
-            for n, line in enumerate(text.splitlines(), 1):
-                if rx.search(line):
-                    total += 1
-                    if len(hits) < 40:
-                        hits.append({"path": path, "line": n, "text": line.strip()[:200]})
-        return {"pattern": a.pattern, "scope": a.scope, "total_hits": total, "hits": hits}
 
     def find_criteria(self, a: TextArgs) -> dict:
         want = tokens(a.text)
@@ -541,24 +455,6 @@ class TraceInvestigator(Agent):
         clash = [t.name for t in found if t.name in existing]
         add("does not replace an existing test", not clash, ", ".join(clash))
         return checks
-
-    def verify_citation(self, c: Citation) -> dict:
-        path = self._norm_path(c.path)
-        # our own tools show lines as "  12| text": a copied prefix is formatting, not part of the quote
-        quote = "\n".join(LINE_PREFIX.sub("", ln) for ln in c.quote.splitlines()).strip()
-        out = {"path": path, "line_start": c.line_start, "line_end": c.line_end or c.line_start, "quote": quote}
-        text = self.files.get(path)
-        if text is None:
-            return {**out, "verified": False, "reason": "file not found"}
-        lines = text.splitlines()
-        start, end = c.line_start, max(c.line_end or c.line_start, c.line_start)
-        if start < 1 or start > len(lines):
-            return {**out, "verified": False, "reason": "lines out of range"}
-        if len(normalize(quote).strip()) < 8:
-            return {**out, "verified": False, "reason": "quote too short to verify"}
-        window = "\n".join(lines[max(0, start - 3):min(len(lines), end + 2)])
-        ok = find_quote(window, quote) is not None
-        return {**out, "verified": ok, "reason": None if ok else "quote not found at the cited lines"}
 
     def review(self, output: dict | None) -> dict:
         """Check the submission; returns proposals (all ``proposed``) and the items that were dropped."""

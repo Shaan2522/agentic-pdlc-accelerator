@@ -548,3 +548,24 @@ def test_trace_investigator_proposals_are_reviewed_by_humans(ingested, ground_tr
     assert la["id"] not in after                                       # the confirmed link is no longer open
     assert la["id"] in {p["id"] for p in ingested.get(f"{P}/agent-proposals",
                                                      params={"include_inactive": True}).json()}
+
+
+def test_impact_analyst_adds_cited_outside_graph_items(ingested, ground_truth):
+    sc = ground_truth["change_scenarios"][0]
+    r = ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    assert r.status_code == 201, r.text
+    items = r.json()["items"]
+    agent_items = [i for i in items if i["origin"] == "agent"]
+    expected = sorted(e["match"] for e in sc["expected_impact"] if e.get("outside_graph"))
+    assert sorted(i["title"] for i in agent_items) == expected
+    assert all(i["category"] == "possible" and i["status"] == "proposed" and i["label"] == "Document"
+               for i in agent_items)
+    assert all(i["origin"] == "deterministic" for i in items if not i["title"].startswith("docs/"))
+    # a human decides on agent items exactly like any other impact item (audited)
+    d = ingested.patch(f"{P}/change-requests/CR-002/impact/{agent_items[0]['id']}",
+                       json={"decision": "confirm", "actor": "pat.po"})
+    assert d.status_code == 200 and d.json()["status"] == "confirmed" and d.json()["origin"] == "agent"
+    runs = [a for a in ingested.get(f"{P}/agent-runs").json() if a["agent"] == "impact-analyst"]
+    assert len(runs) == 1 and runs[0]["subject"] == "CR-002" and sorted(runs[0]["added"]) == expected
+    pkg = ingested.get(f"{P}/change-requests/CR-002/package").json()
+    assert sorted(x["path"] for x in pkg["documents_to_update"]) == expected

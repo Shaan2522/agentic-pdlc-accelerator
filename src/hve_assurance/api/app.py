@@ -781,7 +781,8 @@ def _impact_out(i: ImpactItemRow) -> s.ImpactItemOut:
     return s.ImpactItemOut(id=i.id, artifact_key=i.artifact_key, label=i.label, title=i.title, category=i.category,
                            confidence=i.confidence, rank=i.rank, evidence=i.evidence or [], paths=i.paths or [],
                            recommended_action=i.recommended_action, reviewer=i.reviewer, explanation=i.explanation,
-                           explanation_source=i.explanation_source, status=i.status, decided_by=i.decided_by)
+                           explanation_source=i.explanation_source, status=i.status, decided_by=i.decided_by,
+                           origin=i.origin or "deterministic")
 
 
 def _items(session: Session, cr: ChangeRequestRow) -> list[ImpactItemRow]:

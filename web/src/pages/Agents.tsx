@@ -111,7 +111,18 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       {r.error && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{r.error}</p>}
       <div className="mb-4 rounded border border-border p-3 text-sm">
         <p className="font-semibold">Outcome</p>
-        {Object.keys(r.summary ?? {}).length > 0 ? (
+        {r.agent === "impact-analyst" ? (
+          <p className="mt-1">
+            {r.added.length > 0 ? (
+              <>Proposed {r.added.length} additional impact item{r.added.length === 1 ? "" : "s"} outside the trace graph for{" "}
+                <Link className="text-primary underline" to={`/changes/${encodeURIComponent(r.subject ?? "")}`}>{r.subject}</Link>:{" "}
+                <span className="font-mono text-xs">{r.added.join(", ")}</span>. Each cites a passage that was verified in the file,
+                is labelled agent-proposed and waits for a human decision.</>
+            ) : <>No additional impact found for {r.subject}.</>}
+            {((r.summary ?? {}).dropped ?? 0) > 0 && <> {(r.summary ?? {}).dropped} submitted item(s) failed verification and were dropped.</>}
+            {r.notes ? <span className="block text-muted-foreground">Agent notes: {r.notes}</span> : null}
+          </p>
+        ) : Object.keys(r.summary ?? {}).length > 0 ? (
           <p className="mt-1">
             Assessed {(r.summary ?? {})["link-assessment"] ?? 0} proposed link(s), drafted {(r.summary ?? {})["test-stub"] ?? 0} test(s) for
             untested criteria and reviewed {(r.summary ?? {})["orphan-test"] ?? 0} orphan test(s)
