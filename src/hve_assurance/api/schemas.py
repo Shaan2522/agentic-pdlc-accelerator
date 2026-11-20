@@ -1,0 +1,291 @@
+"""API response/request models. They define the OpenAPI schema the React client types are generated from."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Health(BaseModel):
+    status: Literal["ok", "degraded"]
+    database_backend: str
+    database_ok: bool
+    database_fallback: bool
+    llm_provider: str
+    graph_backend: str
+    version: str
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    dataset_path: str
+    repo_path: str | None
+    last_run: RunOut | None = None
+
+
+class ProjectCreate(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{2,64}$")
+    name: str
+    dataset_path: str
+    repo_path: str | None = None
+
+
+class RunOut(BaseModel):
+    id: int
+    started_at: str
+    finished_at: str | None
+    provider: str
+    status: str
+    repo_path: str | None
+    summary: dict
+
+
+class IngestRequest(BaseModel):
+    provider: Literal["offline", "azure"] | None = None
+
+
+class LinkInfo(BaseModel):
+    id: int | None = None
+    rel_type: str
+    status: str
+    link_source: str | None = None
+    confidence: float | None = None
+    evidence: str | None = None
+    human_decision: str | None = None
+    decided_by: str | None = None
+
+
+class CountBy(BaseModel):
+    green: int = 0
+    amber: int = 0
+    red: int = 0
+
+
+class Dashboard(BaseModel):
+    project_id: str
+    last_run: RunOut | None
+    requirements_total: int
+    requirements_approved: int
+    requirements_with_provenance: int
+    requirements_with_implementation: int
+    requirements_ai_proposed: int
+    status: CountBy
+    criteria_total: int
+    criteria_generated: int
+    criteria_with_tests: int
+    criteria_passing: int
+    missing_tests: list[str]
+    failing_tests: list[str]
+    orphan_tests: list[str]
+    tests_total: int
+    links_by_status: dict[str, int]
+    links_by_type: dict[str, int]
+    findings_by_severity: dict[str, int]
+    hve_tasks: int
+
+
+class RequirementListItem(BaseModel):
+    requirement_id: str
+    version: int
+    statement: str
+    req_type: str
+    classification: str
+    confidence: float
+    review_status: str
+    source: str | None
+    assurance_status: str
+    criteria_total: int
+    criteria_with_tests: int
+    criteria_passing: int
+    versions: int
+
+
+class SourcePassage(BaseModel):
+    document: str
+    section: str | None
+    line_start: int
+    line_end: int
+    lines: list[SourceLine]
+
+
+class SourceLine(BaseModel):
+    number: int
+    text: str
+    highlighted: bool
+
+
+class TestEvidence(BaseModel):
+    key: str
+    name: str
+    file: str
+    link: LinkInfo
+    outcome: str
+    executed_at: str | None = None
+    message: str | None = None
+
+
+class CriterionDetail(BaseModel):
+    criterion_id: str
+    text: str
+    kind: str
+    origin: str
+    classification: str
+    review_status: str
+    line_start: int | None
+    tests: list[TestEvidence]
+    status: str
+    reasons: list[str]
+
+
+class FileEvidence(BaseModel):
+    path: str
+    link: LinkInfo
+
+
+class StepDetail(BaseModel):
+    key: str
+    step_id: str
+    title: str | None
+    completed: bool
+    files: list[FileEvidence]
+
+
+class TaskDetail(BaseModel):
+    key: str
+    task_id: str
+    title: str | None
+    review_outcome: str | None
+    link: LinkInfo
+    steps: list[StepDetail]
+    files: list[FileEvidence]
+    artifact_paths: list[str]
+
+
+class ReviewFindingOut(BaseModel):
+    key: str
+    finding_id: str
+    title: str | None
+    severity: str
+    resolved: bool
+    task_id: str | None
+
+
+class VersionOut(BaseModel):
+    version: int
+    statement: str
+    review_status: str
+    content_hash: str
+    is_current: bool
+    created_at: str
+    change_request_id: str | None
+
+
+class FindingOut(BaseModel):
+    id: int | None = None
+    finding_id: str
+    kind: str
+    message: str
+    severity: str
+    artifact_ids: list[str]
+    evidence: str | None = None
+    status: str
+
+
+class RequirementDetail(BaseModel):
+    requirement: RequirementListItem
+    reasons: list[str]
+    warnings: list[str]
+    source: SourcePassage | None
+    criteria: list[CriterionDetail]
+    tasks: list[TaskDetail]
+    review_findings: list[ReviewFindingOut]
+    versions: list[VersionOut]
+    findings: list[FindingOut]
+
+
+class RTMRowOut(BaseModel):
+    requirement_id: str
+    version: int
+    requirement: str
+    source: str
+    classification: str
+    review_status: str
+    criterion_id: str
+    criterion: str
+    criterion_origin: str
+    hve_tasks: str
+    code_evidence: str
+    test_cases: str
+    latest_result: str
+    review_evidence: str
+    link_status: str
+    assurance_status: str
+    reasons: str
+
+
+class GraphNode(BaseModel):
+    id: str
+    label: str
+    title: str
+    subtitle: str | None = None
+    status: str | None = None
+    is_focus: bool = False
+
+
+class GraphEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    rel_type: str
+    status: str | None
+    link_source: str | None = None
+    confidence: float | None = None
+
+
+class GraphOut(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+
+
+class LinkOut(BaseModel):
+    id: int
+    src_key: str
+    src_title: str
+    src_label: str
+    dst_key: str
+    dst_title: str
+    dst_label: str
+    rel_type: str
+    status: str
+    link_source: str
+    confidence: float
+    evidence: str | None
+    creator: str
+    human_decision: str | None
+    decided_by: str | None
+    active: bool
+    updated_at: str
+
+
+class LinkDecision(BaseModel):
+    decision: Literal["confirm", "reject", "reset"]
+    actor: str = Field(min_length=2, max_length=100)
+    comment: str | None = Field(None, max_length=1000)
+
+
+class AuditOut(BaseModel):
+    id: int
+    at: str
+    actor: str
+    action: str
+    target_type: str
+    target_key: str
+    before: dict | None
+    after: dict | None
+    comment: str | None
+
+
+ProjectOut.model_rebuild()
+SourcePassage.model_rebuild()

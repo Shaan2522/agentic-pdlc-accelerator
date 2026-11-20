@@ -137,6 +137,19 @@ def test_two_hop_traversal(store):
     assert set(only_verified) == {"AC1@v1"}
 
 
+def test_traversal_include_and_expand_filters(store):
+    _small_graph(store)
+    store.upsert_node("SRC", "Source", {})
+    store.upsert_node("R2@v1", "Requirement", {"requirement_id": "R2"})
+    store.upsert_edge("SRC", "R@v1", "SUPPORTS", {"status": "verified"})
+    store.upsert_edge("SRC", "R2@v1", "SUPPORTS", {"status": "verified"})
+    assert "R2@v1" in within_hops(store, "R@v1", 2)                     # reached through the hub
+    no_hub = within_hops(store, "R@v1", 2, expand=lambda n: n["label"] != "Source")
+    assert "SRC" in no_hub and "R2@v1" not in no_hub
+    no_tests = within_hops(store, "R@v1", 3, include=lambda n: n["label"] != "TestCase")
+    assert "T1" not in no_tests and "X1" not in no_tests                 # excluded nodes are not traversed
+
+
 def test_update_edge_status(store):
     _small_graph(store)
     store.update_edge("T1", "AC1@v1", "VERIFIES", {"status": "confirmed", "creator": "alice"})

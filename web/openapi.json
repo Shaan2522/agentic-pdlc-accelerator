@@ -1,0 +1,2363 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HVE Assurance API",
+    "description": "Requirement traceability and change-impact intelligence for Microsoft HVE Core. AI proposes, deterministic evidence verifies, humans approve.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List Projects",
+        "operationId": "list_projects_api_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Projects Api Projects Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create Project",
+        "operationId": "create_project_api_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/runs": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Ingest",
+        "operationId": "ingest_api_projects__project_id__runs_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IngestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List Runs",
+        "operationId": "list_runs_api_projects__project_id__runs_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response List Runs Api Projects  Project Id  Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/dashboard": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Dashboard",
+        "operationId": "dashboard_api_projects__project_id__dashboard_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/requirements": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "List Requirements",
+        "operationId": "list_requirements_api_projects__project_id__requirements_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequirementListItem"
+                  },
+                  "title": "Response List Requirements Api Projects  Project Id  Requirements Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/requirements/{requirement_id}": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Requirement Detail",
+        "operationId": "requirement_detail_api_projects__project_id__requirements__requirement_id__get",
+        "parameters": [
+          {
+            "name": "requirement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Requirement Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 0,
+              "default": 3,
+              "title": "Context"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/rtm": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Rtm Json",
+        "operationId": "rtm_json_api_projects__project_id__rtm_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RTMRowOut"
+                  },
+                  "title": "Response Rtm Json Api Projects  Project Id  Rtm Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/rtm.csv": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Rtm Csv",
+        "operationId": "rtm_csv_api_projects__project_id__rtm_csv_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/graph": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Graph",
+        "operationId": "graph_api_projects__project_id__graph_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "focus",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Focus"
+            }
+          },
+          {
+            "name": "hops",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3,
+              "minimum": 1,
+              "default": 2,
+              "title": "Hops"
+            }
+          },
+          {
+            "name": "include_rejected",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Rejected"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/links": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "List Links",
+        "operationId": "list_links_api_projects__project_id__links_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "rel_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rel Type"
+            }
+          },
+          {
+            "name": "reviewable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Reviewable"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkOut"
+                  },
+                  "title": "Response List Links Api Projects  Project Id  Links Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/links/{link_id}": {
+      "patch": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Decide Link",
+        "operationId": "decide_link_api_projects__project_id__links__link_id__patch",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Link Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/findings": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "List Findings",
+        "operationId": "list_findings_api_projects__project_id__findings_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FindingOut"
+                  },
+                  "title": "Response List Findings Api Projects  Project Id  Findings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/audit": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Audit Log",
+        "operationId": "audit_log_api_projects__project_id__audit_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditOut"
+                  },
+                  "title": "Response Audit Log Api Projects  Project Id  Audit Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuditOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target_type": {
+            "type": "string",
+            "title": "Target Type"
+          },
+          "target_key": {
+            "type": "string",
+            "title": "Target Key"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "action",
+          "target_type",
+          "target_key",
+          "before",
+          "after",
+          "comment"
+        ],
+        "title": "AuditOut"
+      },
+      "CountBy": {
+        "properties": {
+          "green": {
+            "type": "integer",
+            "title": "Green",
+            "default": 0
+          },
+          "amber": {
+            "type": "integer",
+            "title": "Amber",
+            "default": 0
+          },
+          "red": {
+            "type": "integer",
+            "title": "Red",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "CountBy"
+      },
+      "CriterionDetail": {
+        "properties": {
+          "criterion_id": {
+            "type": "string",
+            "title": "Criterion Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "classification": {
+            "type": "string",
+            "title": "Classification"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "line_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Start"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/TestEvidence"
+            },
+            "type": "array",
+            "title": "Tests"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "text",
+          "kind",
+          "origin",
+          "classification",
+          "review_status",
+          "line_start",
+          "tests",
+          "status",
+          "reasons"
+        ],
+        "title": "CriterionDetail"
+      },
+      "Dashboard": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requirements_total": {
+            "type": "integer",
+            "title": "Requirements Total"
+          },
+          "requirements_approved": {
+            "type": "integer",
+            "title": "Requirements Approved"
+          },
+          "requirements_with_provenance": {
+            "type": "integer",
+            "title": "Requirements With Provenance"
+          },
+          "requirements_with_implementation": {
+            "type": "integer",
+            "title": "Requirements With Implementation"
+          },
+          "requirements_ai_proposed": {
+            "type": "integer",
+            "title": "Requirements Ai Proposed"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CountBy"
+          },
+          "criteria_total": {
+            "type": "integer",
+            "title": "Criteria Total"
+          },
+          "criteria_generated": {
+            "type": "integer",
+            "title": "Criteria Generated"
+          },
+          "criteria_with_tests": {
+            "type": "integer",
+            "title": "Criteria With Tests"
+          },
+          "criteria_passing": {
+            "type": "integer",
+            "title": "Criteria Passing"
+          },
+          "missing_tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Tests"
+          },
+          "failing_tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failing Tests"
+          },
+          "orphan_tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Orphan Tests"
+          },
+          "tests_total": {
+            "type": "integer",
+            "title": "Tests Total"
+          },
+          "links_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Links By Status"
+          },
+          "links_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Links By Type"
+          },
+          "findings_by_severity": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Findings By Severity"
+          },
+          "hve_tasks": {
+            "type": "integer",
+            "title": "Hve Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "last_run",
+          "requirements_total",
+          "requirements_approved",
+          "requirements_with_provenance",
+          "requirements_with_implementation",
+          "requirements_ai_proposed",
+          "status",
+          "criteria_total",
+          "criteria_generated",
+          "criteria_with_tests",
+          "criteria_passing",
+          "missing_tests",
+          "failing_tests",
+          "orphan_tests",
+          "tests_total",
+          "links_by_status",
+          "links_by_type",
+          "findings_by_severity",
+          "hve_tasks"
+        ],
+        "title": "Dashboard"
+      },
+      "FileEvidence": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "link": {
+            "$ref": "#/components/schemas/LinkInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "link"
+        ],
+        "title": "FileEvidence"
+      },
+      "FindingOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "artifact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Artifact Ids"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "kind",
+          "message",
+          "severity",
+          "artifact_ids",
+          "status"
+        ],
+        "title": "FindingOut"
+      },
+      "GraphEdge": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "rel_type": {
+            "type": "string",
+            "title": "Rel Type"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "link_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Source"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "target",
+          "rel_type",
+          "status"
+        ],
+        "title": "GraphEdge"
+      },
+      "GraphNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "is_focus": {
+            "type": "boolean",
+            "title": "Is Focus",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "title"
+        ],
+        "title": "GraphNode"
+      },
+      "GraphOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "GraphOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "database_backend": {
+            "type": "string",
+            "title": "Database Backend"
+          },
+          "database_ok": {
+            "type": "boolean",
+            "title": "Database Ok"
+          },
+          "database_fallback": {
+            "type": "boolean",
+            "title": "Database Fallback"
+          },
+          "llm_provider": {
+            "type": "string",
+            "title": "Llm Provider"
+          },
+          "graph_backend": {
+            "type": "string",
+            "title": "Graph Backend"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database_backend",
+          "database_ok",
+          "database_fallback",
+          "llm_provider",
+          "graph_backend",
+          "version"
+        ],
+        "title": "Health"
+      },
+      "IngestRequest": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "offline",
+                  "azure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "type": "object",
+        "title": "IngestRequest"
+      },
+      "LinkDecision": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "reject",
+              "reset"
+            ],
+            "title": "Decision"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "actor"
+        ],
+        "title": "LinkDecision"
+      },
+      "LinkInfo": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "rel_type": {
+            "type": "string",
+            "title": "Rel Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "link_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Source"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "human_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Decision"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rel_type",
+          "status"
+        ],
+        "title": "LinkInfo"
+      },
+      "LinkOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "src_key": {
+            "type": "string",
+            "title": "Src Key"
+          },
+          "src_title": {
+            "type": "string",
+            "title": "Src Title"
+          },
+          "src_label": {
+            "type": "string",
+            "title": "Src Label"
+          },
+          "dst_key": {
+            "type": "string",
+            "title": "Dst Key"
+          },
+          "dst_title": {
+            "type": "string",
+            "title": "Dst Title"
+          },
+          "dst_label": {
+            "type": "string",
+            "title": "Dst Label"
+          },
+          "rel_type": {
+            "type": "string",
+            "title": "Rel Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "link_source": {
+            "type": "string",
+            "title": "Link Source"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "creator": {
+            "type": "string",
+            "title": "Creator"
+          },
+          "human_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Decision"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "src_key",
+          "src_title",
+          "src_label",
+          "dst_key",
+          "dst_title",
+          "dst_label",
+          "rel_type",
+          "status",
+          "link_source",
+          "confidence",
+          "evidence",
+          "creator",
+          "human_decision",
+          "decided_by",
+          "active",
+          "updated_at"
+        ],
+        "title": "LinkOut"
+      },
+      "ProjectCreate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{2,64}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataset_path": {
+            "type": "string",
+            "title": "Dataset Path"
+          },
+          "repo_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dataset_path"
+        ],
+        "title": "ProjectCreate"
+      },
+      "ProjectOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataset_path": {
+            "type": "string",
+            "title": "Dataset Path"
+          },
+          "repo_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Path"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dataset_path",
+          "repo_path"
+        ],
+        "title": "ProjectOut"
+      },
+      "RTMRowOut": {
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "classification": {
+            "type": "string",
+            "title": "Classification"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "criterion_id": {
+            "type": "string",
+            "title": "Criterion Id"
+          },
+          "criterion": {
+            "type": "string",
+            "title": "Criterion"
+          },
+          "criterion_origin": {
+            "type": "string",
+            "title": "Criterion Origin"
+          },
+          "hve_tasks": {
+            "type": "string",
+            "title": "Hve Tasks"
+          },
+          "code_evidence": {
+            "type": "string",
+            "title": "Code Evidence"
+          },
+          "test_cases": {
+            "type": "string",
+            "title": "Test Cases"
+          },
+          "latest_result": {
+            "type": "string",
+            "title": "Latest Result"
+          },
+          "review_evidence": {
+            "type": "string",
+            "title": "Review Evidence"
+          },
+          "link_status": {
+            "type": "string",
+            "title": "Link Status"
+          },
+          "assurance_status": {
+            "type": "string",
+            "title": "Assurance Status"
+          },
+          "reasons": {
+            "type": "string",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement_id",
+          "version",
+          "requirement",
+          "source",
+          "classification",
+          "review_status",
+          "criterion_id",
+          "criterion",
+          "criterion_origin",
+          "hve_tasks",
+          "code_evidence",
+          "test_cases",
+          "latest_result",
+          "review_evidence",
+          "link_status",
+          "assurance_status",
+          "reasons"
+        ],
+        "title": "RTMRowOut"
+      },
+      "RequirementDetail": {
+        "properties": {
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementListItem"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourcePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionDetail"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskDetail"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "review_findings": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFindingOut"
+            },
+            "type": "array",
+            "title": "Review Findings"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "reasons",
+          "warnings",
+          "source",
+          "criteria",
+          "tasks",
+          "review_findings",
+          "versions",
+          "findings"
+        ],
+        "title": "RequirementDetail"
+      },
+      "RequirementListItem": {
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "req_type": {
+            "type": "string",
+            "title": "Req Type"
+          },
+          "classification": {
+            "type": "string",
+            "title": "Classification"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "assurance_status": {
+            "type": "string",
+            "title": "Assurance Status"
+          },
+          "criteria_total": {
+            "type": "integer",
+            "title": "Criteria Total"
+          },
+          "criteria_with_tests": {
+            "type": "integer",
+            "title": "Criteria With Tests"
+          },
+          "criteria_passing": {
+            "type": "integer",
+            "title": "Criteria Passing"
+          },
+          "versions": {
+            "type": "integer",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement_id",
+          "version",
+          "statement",
+          "req_type",
+          "classification",
+          "confidence",
+          "review_status",
+          "source",
+          "assurance_status",
+          "criteria_total",
+          "criteria_with_tests",
+          "criteria_passing",
+          "versions"
+        ],
+        "title": "RequirementListItem"
+      },
+      "ReviewFindingOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "finding_id",
+          "title",
+          "severity",
+          "resolved",
+          "task_id"
+        ],
+        "title": "ReviewFindingOut"
+      },
+      "RunOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "repo_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Path"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "started_at",
+          "finished_at",
+          "provider",
+          "status",
+          "repo_path",
+          "summary"
+        ],
+        "title": "RunOut"
+      },
+      "SourceLine": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "highlighted": {
+            "type": "boolean",
+            "title": "Highlighted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "text",
+          "highlighted"
+        ],
+        "title": "SourceLine"
+      },
+      "SourcePassage": {
+        "properties": {
+          "document": {
+            "type": "string",
+            "title": "Document"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "line_start": {
+            "type": "integer",
+            "title": "Line Start"
+          },
+          "line_end": {
+            "type": "integer",
+            "title": "Line End"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SourceLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "section",
+          "line_start",
+          "line_end",
+          "lines"
+        ],
+        "title": "SourcePassage"
+      },
+      "StepDetail": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "completed": {
+            "type": "boolean",
+            "title": "Completed"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileEvidence"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "step_id",
+          "title",
+          "completed",
+          "files"
+        ],
+        "title": "StepDetail"
+      },
+      "TaskDetail": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "review_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Outcome"
+          },
+          "link": {
+            "$ref": "#/components/schemas/LinkInfo"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepDetail"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileEvidence"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "artifact_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Artifact Paths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "task_id",
+          "title",
+          "review_outcome",
+          "link",
+          "steps",
+          "files",
+          "artifact_paths"
+        ],
+        "title": "TaskDetail"
+      },
+      "TestEvidence": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "link": {
+            "$ref": "#/components/schemas/LinkInfo"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "file",
+          "link",
+          "outcome"
+        ],
+        "title": "TestEvidence"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VersionOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "change_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "statement",
+          "review_status",
+          "content_hash",
+          "is_current",
+          "created_at",
+          "change_request_id"
+        ],
+        "title": "VersionOut"
+      }
+    }
+  }
+}

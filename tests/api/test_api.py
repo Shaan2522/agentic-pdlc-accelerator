@@ -1,0 +1,259 @@
+"""FastAPI + system-of-record tests.
+
+Runs against SQLite always and against PostgreSQL when TEST_DATABASE_URL is reachable
+(the PostgreSQL database is wiped first - never point it at real data).
+"""
+
+import functools
+import os
+import shutil
+import uuid
+
+import pytest
+from dotenv import dotenv_values
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from hve_assurance.api.app import create_app
+from hve_assurance.config import REPO_ROOT
+from hve_assurance.db.models import Base
+from hve_assurance.db.session import Database, ping
+
+P = "/api/projects/KYC-POC"
+
+
+def _pg_url() -> str | None:
+    return os.environ.get("TEST_DATABASE_URL") or dotenv_values(REPO_ROOT / ".env").get("TEST_DATABASE_URL")
+
+
+@functools.cache
+def _pg_reachable(url: str) -> bool:
+    db = Database(url)
+    try:
+        return ping(db.engine)
+    finally:
+        db.engine.dispose()
+
+
+@pytest.fixture(params=["sqlite", "postgresql"])
+def database(request, tmp_path):
+    if request.param == "sqlite":
+        db = Database(f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
+    else:
+        url = _pg_url()
+        if not url:
+            pytest.skip("TEST_DATABASE_URL not configured")
+        if not _pg_reachable(url):
+            pytest.skip("TEST_DATABASE_URL not reachable")
+        db = Database(url)
+        Base.metadata.drop_all(db.engine)
+        with db.engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    yield db
+    db.engine.dispose()
+
+
+@pytest.fixture
+def client(database):
+    with TestClient(create_app(database)) as c:
+        yield c
+
+
+@pytest.fixture
+def ingested(client):
+    r = client.post(f"{P}/runs", json={"provider": "offline"})
+    assert r.status_code == 201, r.text
+    return client
+
+
+# ---------------------------------------------------------------------------- system
+
+
+def test_health_reports_database(client, database):
+    h = client.get("/api/health").json()
+    assert h["status"] == "ok" and h["database_ok"]
+    assert h["database_backend"] == database.engine.url.get_backend_name()
+    assert h["database_fallback"] == (h["database_backend"] == "sqlite")
+
+
+def test_default_project_seeded_and_requires_ingestion(client):
+    assert [p["id"] for p in client.get("/api/projects").json()] == ["KYC-POC"]
+    assert client.get(f"{P}/dashboard").status_code == 409
+    assert client.get("/api/projects/NOPE/dashboard").status_code == 404
+
+
+def test_project_paths_must_stay_inside_repo(client):
+    r = client.post("/api/projects", json={"id": "EVIL", "name": "x", "dataset_path": "../../Windows"})
+    assert r.status_code == 422
+    r = client.post("/api/projects", json={"id": "OK-1", "name": "x", "dataset_path": "data/kyc_poc"})
+    assert r.status_code == 201
+    assert client.post("/api/projects", json={"id": "OK-1", "name": "x", "dataset_path": "data/kyc_poc"}).status_code == 409
+
+
+# ---------------------------------------------------------------------------- read models
+
+
+def test_dashboard_matches_ground_truth(ingested, ground_truth):
+    d = ingested.get(f"{P}/dashboard").json()
+    assert d["requirements_total"] == len(ground_truth["requirements"])
+    assert d["requirements_with_provenance"] == len(ground_truth["requirements"])
+    assert d["requirements_approved"] == 0                         # nothing auto-approved
+    assert d["missing_tests"] == ground_truth["missing_tests"]
+    assert d["failing_tests"] == [t.split("::")[-1] for t in ground_truth["failing_tests"]]
+    assert d["orphan_tests"] == ground_truth["orphan_tests"]
+    assert d["tests_total"] == len(ground_truth["tests"])
+    assert d["hve_tasks"] == len(ground_truth["hve_tasks"])
+    assert sum(d["status"].values()) == d["requirements_total"]
+    assert d["links_by_status"].get("proposed", 0) >= 6
+    assert d["last_run"]["status"] == "completed"
+
+
+def test_requirement_list_and_detail(ingested, ground_truth):
+    items = {i["requirement_id"]: i for i in ingested.get(f"{P}/requirements").json()}
+    assert set(items) == {r["id"] or r["expected_id"] for r in ground_truth["requirements"]}
+
+    det = ingested.get(f"{P}/requirements/REQ-015").json()
+    assert det["requirement"]["assurance_status"] == "red"
+    gt = next(r for r in ground_truth["requirements"] if r["id"] == "REQ-015")
+    highlighted = [ln["number"] for ln in det["source"]["lines"] if ln["highlighted"]]
+    assert highlighted == list(range(gt["line_start"], gt["line_end"] + 1))
+    outcomes = {c["criterion_id"]: [(t["name"], t["outcome"], t["link"]["status"]) for t in c["tests"]]
+                for c in det["criteria"]}
+    assert outcomes["AC-015-02"] == [("test_infected_document_never_stored", "failed", "verified")]
+    assert [t["task_id"] for t in det["tasks"]] == ["HVE-TASK-007"]
+    assert det["tasks"][0]["review_outcome"] == "Defects found"
+    assert [s["step_id"] for s in det["tasks"][0]["steps"]] == ["P02-T01"]
+    assert [r["finding_id"] for r in det["review_findings"]] == ["RV-001"]
+    assert det["versions"][0]["is_current"] and det["versions"][0]["version"] == 1
+    assert ingested.get(f"{P}/requirements/REQ-404").status_code == 404
+
+
+def test_rtm_json_and_csv(ingested):
+    rows = ingested.get(f"{P}/rtm").json()
+    assert {r["assurance_status"] for r in rows} <= {"green", "amber", "red"}
+    assert len(rows) == 16                        # one row per current criterion
+    csv_text = ingested.get(f"{P}/rtm.csv")
+    assert csv_text.headers["content-type"].startswith("text/csv")
+    assert csv_text.text.splitlines()[0].startswith("requirement_id,version,requirement")
+    assert len(csv_text.text.strip().splitlines()) == 17
+
+
+def test_graph_focus(ingested):
+    g = ingested.get(f"{P}/graph", params={"focus": "REQ-014"}).json()
+    labels = {n["label"] for n in g["nodes"]}
+    assert {"Requirement", "AcceptanceCriterion", "TestCase", "TestExecution", "HVETask", "Source"} <= labels
+    assert sum(n["is_focus"] for n in g["nodes"]) == 1
+    others = [n["title"] for n in g["nodes"] if n["label"] in ("Requirement", "AcceptanceCriterion")
+              and not n["title"].startswith(("REQ-014", "AC-014"))]
+    assert others == []                                  # no unrelated requirements via the shared BRD
+    ids = {n["id"] for n in g["nodes"]}
+    assert all(e["source"] in ids and e["target"] in ids for e in g["edges"])
+    assert ingested.get(f"{P}/graph", params={"focus": "REQ-404"}).status_code == 404
+    full = ingested.get(f"{P}/graph").json()
+    assert len(full["nodes"]) > len(g["nodes"])
+
+
+def test_findings(ingested):
+    kinds = {f["kind"] for f in ingested.get(f"{P}/findings").json()}
+    assert {"orphan-test", "no-source-criteria"} <= kinds
+
+
+# ---------------------------------------------------------------------------- human review
+
+
+def _proposed_test_link(client):
+    links = client.get(f"{P}/links", params={"status": "proposed", "rel_type": "VERIFIES"}).json()
+    assert links and all(link["link_source"] in ("rule", "semantic") for link in links)
+    return links[0]
+
+
+def test_confirm_reject_reset_are_audited(ingested):
+    link = _proposed_test_link(ingested)
+    url = f"{P}/links/{link['id']}"
+    r = ingested.patch(url, json={"decision": "confirm", "actor": "qa.lead", "comment": "assertion checked"})
+    assert r.status_code == 200 and r.json()["status"] == "confirmed" and r.json()["decided_by"] == "qa.lead"
+    assert ingested.patch(url, json={"decision": "reject", "actor": "qa.lead"}).json()["status"] == "rejected"
+    assert ingested.patch(url, json={"decision": "reset", "actor": "qa.lead"}).json()["status"] == "proposed"
+    audit = ingested.get(f"{P}/audit").json()
+    assert [a["action"] for a in audit] == ["link-reset", "link-reject", "link-confirm"]
+    assert audit[-1]["comment"] == "assertion checked" and audit[-1]["before"]["status"] == "proposed"
+
+
+def test_confirmed_link_turns_rtm_row_from_proposed(ingested):
+    link = _proposed_test_link(ingested)
+    ingested.patch(f"{P}/links/{link['id']}", json={"decision": "confirm", "actor": "qa.lead"})
+    rows = ingested.get(f"{P}/rtm").json()
+    assert not any(f"test link {link['src_title']} only proposed" in r["reasons"] for r in rows)
+    assert any(f"test link {link['src_title']} confirmed but not verified" in r["reasons"] for r in rows)
+
+
+def test_verified_links_cannot_be_overridden(ingested):
+    verified = ingested.get(f"{P}/links", params={"status": "verified"}).json()[0]
+    r = ingested.patch(f"{P}/links/{verified['id']}", json={"decision": "reject", "actor": "qa.lead"})
+    assert r.status_code == 409
+    assert ingested.get(f"{P}/audit").json() == []
+
+
+def test_invalid_decisions_rejected(ingested):
+    link = _proposed_test_link(ingested)
+    assert ingested.patch(f"{P}/links/{link['id']}", json={"decision": "approve", "actor": "qa"}).status_code == 422
+    assert ingested.patch(f"{P}/links/{link['id']}", json={"decision": "confirm", "actor": ""}).status_code == 422
+    assert ingested.patch(f"{P}/links/999999", json={"decision": "confirm", "actor": "qa.lead"}).status_code == 404
+
+
+def test_reingestion_is_idempotent_and_keeps_human_decisions(ingested):
+    links = ingested.get(f"{P}/links", params={"status": "proposed", "rel_type": "VERIFIES"}).json()
+    confirm, reject = links[0], links[1]
+    ingested.patch(f"{P}/links/{confirm['id']}", json={"decision": "confirm", "actor": "qa.lead"})
+    ingested.patch(f"{P}/links/{reject['id']}", json={"decision": "reject", "actor": "qa.lead"})
+
+    run2 = ingested.post(f"{P}/runs", json={}).json()
+    assert run2["summary"]["new_versions"] == []
+    by_id = {link["id"]: link for link in ingested.get(f"{P}/links").json()}
+    assert by_id[confirm["id"]]["status"] == "confirmed"
+    assert by_id[reject["id"]]["status"] == "rejected"
+    det = ingested.get(f"{P}/requirements/REQ-014").json()
+    assert [v["version"] for v in det["versions"]] == [1]
+    assert len(ingested.get(f"{P}/runs").json()) == 2
+
+
+def test_changed_source_creates_new_version_and_keeps_history(client):
+    work = REPO_ROOT / ".workspace" / "test-datasets" / uuid.uuid4().hex[:8]
+    try:
+        (work / "brd").mkdir(parents=True)
+        brd = (REPO_ROOT / "data" / "kyc_poc" / "brd" / "KYC_BRD_v1.md").read_text(encoding="utf-8")
+        (work / "brd" / "KYC_BRD_v1.md").write_text(brd, encoding="utf-8")
+        rel = work.relative_to(REPO_ROOT).as_posix()
+        assert client.post("/api/projects", json={"id": "VER", "name": "v", "dataset_path": rel}).status_code == 201
+        assert client.post("/api/projects/VER/runs", json={}).status_code == 201
+
+        (work / "brd" / "KYC_BRD_v1.md").write_text(
+            brd.replace("maximum file size of\n5 MB per file", "maximum file size of\n10 MB per file"), encoding="utf-8")
+        run = client.post("/api/projects/VER/runs", json={}).json()
+        assert run["summary"]["new_versions"] == ["REQ-014"]
+
+        det = client.get("/api/projects/VER/requirements/REQ-014").json()
+        assert [(v["version"], v["is_current"], v["review_status"]) for v in det["versions"]] == [
+            (2, True, "proposed-for-review"), (1, False, "superseded")]
+        assert "10 MB" in det["versions"][0]["statement"] and "5 MB" in det["versions"][1]["statement"]
+        audit = client.get("/api/projects/VER/audit").json()
+        assert audit[0]["action"] == "requirement-superseded" and audit[0]["actor"] == "system"
+        other = client.get("/api/projects/VER/requirements/REQ-015").json()
+        assert [v["version"] for v in other["versions"]] == [1]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------- migrations
+
+
+def test_postgres_migration_sql_renders_offline(capsys):
+    """Render the migration as PostgreSQL DDL without a server - catches dialect errors early."""
+    from alembic import command
+
+    from hve_assurance.db.session import alembic_config
+
+    command.upgrade(alembic_config("postgresql+psycopg://u:p@localhost/x"), "head", sql=True)
+    ddl = capsys.readouterr().out
+    assert "CREATE TABLE requirement_versions" in ddl and "JSONB" in ddl
+    assert "CREATE TABLE audit_log" in ddl

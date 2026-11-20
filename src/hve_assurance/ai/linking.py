@@ -127,7 +127,8 @@ def build_links(bundle: EvidenceBundle, provider: LLMProvider) -> LinkingResult:
             else:
                 status, src, ev = LinkStatus.PROPOSED, "metadata", "planned in References only; no change recorded"
             L.add(TraceLink(source_id=m.step_key(step.id), target_id=m.code_key(path), rel_type=m.MODIFIES,
-                            link_source=src, status=status, evidence=ev, creator="hve-parser"))
+                            link_source=src, status=status, evidence=ev, creator="hve-parser",
+                            confidence=0.5 if status == LinkStatus.PROPOSED else 1.0))
 
     for task in tasks.values():
         for path in task.changed_files:

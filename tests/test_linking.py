@@ -111,3 +111,9 @@ def test_provider_invented_ids_are_dropped(dataset):
     assert not any("AC-999-99" in t for t in targets)
     assert "TEST:tests/nope.py::test_x" not in sources
     assert all(link.status == LinkStatus.VERIFIED for link in run.linking.by_type(m.VERIFIES))
+
+
+def test_planned_only_file_link_has_reduced_confidence(linked):
+    run, _ = linked
+    planned = next(link for link in run.linking.by_type(m.MODIFIES) if link.target_id == "CODE:api/openapi.yaml")
+    assert planned.status == LinkStatus.PROPOSED and planned.confidence == 0.5

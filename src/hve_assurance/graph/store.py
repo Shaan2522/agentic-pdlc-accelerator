@@ -15,7 +15,7 @@ Conventions
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -77,11 +77,17 @@ def edge_matches(edge: Edge, edge_types: set[str] | None, statuses: set[str] | N
 
 
 def within_hops(store: GraphStore, start: str, max_hops: int, edge_types: Iterable[str] | None = None,
-                statuses: Iterable[str] | None = None, direction: Direction = "both") -> dict[str, dict[str, Any]]:
+                statuses: Iterable[str] | None = None, direction: Direction = "both",
+                include: Callable[[Node], bool] | None = None,
+                expand: Callable[[Node], bool] | None = None) -> dict[str, dict[str, Any]]:
     """Breadth-first traversal shared by all backends.
 
     Returns ``{node_key: {"hops": n, "node": Node, "path": [Edge, ...]}}`` for every node reachable
     within ``max_hops`` (excluding ``start``), using the first shortest path found.
+
+    ``include(node)`` False -> the node is neither returned nor traversed through.
+    ``expand(node)``  False -> the node is returned but the traversal does not continue through it
+    (use for hub nodes such as a source document that every requirement links to).
     """
     if max_hops < 1:
         return {}
@@ -96,12 +102,13 @@ def within_hops(store: GraphStore, start: str, max_hops: int, edge_types: Iterab
             continue
         for edge, node in store.neighbors(key, et, direction, st):
             nk = node["key"]
-            if nk in visited:
+            if nk in visited or (include is not None and not include(node)):
                 continue
             visited.add(nk)
             new_path = path + [edge]
             found[nk] = {"hops": hops + 1, "node": node, "path": new_path}
-            queue.append((nk, hops + 1, new_path))
+            if expand is None or expand(node):
+                queue.append((nk, hops + 1, new_path))
     return found
 
 

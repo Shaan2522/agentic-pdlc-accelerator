@@ -1,0 +1,78 @@
+// Typed API client. Types are generated from the FastAPI OpenAPI schema:
+//   hve-assurance openapi && npm run gen:api
+import type { components } from "./schema";
+
+type S = components["schemas"];
+export type Health = S["Health"];
+export type Project = S["ProjectOut"];
+export type Run = S["RunOut"];
+export type Dashboard = S["Dashboard"];
+export type RequirementItem = S["RequirementListItem"];
+export type RequirementDetail = S["RequirementDetail"];
+export type CriterionDetail = S["CriterionDetail"];
+export type TaskDetail = S["TaskDetail"];
+export type LinkInfo = S["LinkInfo"];
+export type RTMRow = S["RTMRowOut"];
+export type Graph = S["GraphOut"];
+export type GraphNode = S["GraphNode"];
+export type GraphEdge = S["GraphEdge"];
+export type Link = S["LinkOut"];
+export type LinkDecision = S["LinkDecision"];
+export type Finding = S["FindingOut"];
+export type Audit = S["AuditOut"];
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as T;
+}
+
+const p = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}`;
+
+export const api = {
+  health: () => request<Health>("/api/health"),
+  projects: () => request<Project[]>("/api/projects"),
+  ingest: (projectId: string) =>
+    request<Run>(`${p(projectId)}/runs`, { method: "POST", body: JSON.stringify({}) }),
+  runs: (projectId: string) => request<Run[]>(`${p(projectId)}/runs`),
+  dashboard: (projectId: string) => request<Dashboard>(`${p(projectId)}/dashboard`),
+  requirements: (projectId: string) => request<RequirementItem[]>(`${p(projectId)}/requirements`),
+  requirement: (projectId: string, rid: string) =>
+    request<RequirementDetail>(`${p(projectId)}/requirements/${encodeURIComponent(rid)}`),
+  rtm: (projectId: string) => request<RTMRow[]>(`${p(projectId)}/rtm`),
+  rtmCsvUrl: (projectId: string) => `${p(projectId)}/rtm.csv`,
+  graph: (projectId: string, focus?: string, hops = 2) => {
+    const q = new URLSearchParams({ hops: String(hops) });
+    if (focus) q.set("focus", focus);
+    return request<Graph>(`${p(projectId)}/graph?${q}`);
+  },
+  links: (projectId: string, params: { status?: string; rel_type?: string; reviewable?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    if (params.rel_type) q.set("rel_type", params.rel_type);
+    if (params.reviewable) q.set("reviewable", "true");
+    return request<Link[]>(`${p(projectId)}/links?${q}`);
+  },
+  decideLink: (projectId: string, linkId: number, body: LinkDecision) =>
+    request<Link>(`${p(projectId)}/links/${linkId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  findings: (projectId: string) => request<Finding[]>(`${p(projectId)}/findings`),
+  audit: (projectId: string) => request<Audit[]>(`${p(projectId)}/audit`),
+};

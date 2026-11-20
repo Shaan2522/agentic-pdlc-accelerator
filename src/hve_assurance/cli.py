@@ -74,5 +74,38 @@ def demo(
         typer.echo(f"  {name}: {path}")
 
 
+@app.command()
+def serve(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8000),
+          reload: bool = typer.Option(False, help="Auto-reload on code changes (development).")) -> None:
+    """Run the FastAPI backend (serves the built React app from web/dist when present)."""
+    import uvicorn
+
+    uvicorn.run("hve_assurance.api.app:app", host=host, port=port, reload=reload)
+
+
+@app.command("db-upgrade")
+def db_upgrade() -> None:
+    """Apply database migrations (Alembic) to DATABASE_URL / HVE_DATABASE_URL."""
+    from hve_assurance.db.session import Database, describe, ping
+
+    db = Database()
+    info = describe(db.engine)
+    if not ping(db.engine):
+        typer.secho(f"Error: cannot connect to {info['backend']} database {info['database']!r} on {info['host']}",
+                    fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    db.migrate()
+    typer.echo(f"Migrated {info['backend']} database {info['database']!r} to head")
+
+
+@app.command()
+def openapi(out: Path = typer.Option(REPO_ROOT / "web" / "openapi.json", help="Where to write the schema.")) -> None:
+    """Write the OpenAPI schema (used to generate the React client types)."""
+    from hve_assurance.api.app import openapi_json
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    typer.echo(f"Wrote {openapi_json(out)}")
+
+
 if __name__ == "__main__":
     app()

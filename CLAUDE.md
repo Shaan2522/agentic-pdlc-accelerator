@@ -6,6 +6,17 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 - Plan: build steps 1–10, vertical slice first. The approved plan is mirrored in the README once step 10 is done.
 - HVE artifact formats: [docs/hve-format.md](docs/hve-format.md).
 
+## Architecture
+- **Never use Streamlit.** The UI is a React SPA (`web/`: Vite + TypeScript) on a FastAPI backend (`src/hve_assurance/api/`).
+- **PostgreSQL** is the system of record (`src/hve_assurance/db/`, Alembic migrations). It holds:
+  - requirement versions;
+  - trace links;
+  - findings;
+  - approvals;
+  - the audit log.
+- **The graph store** (in-memory, Neo4j from step 7) is a projection rebuilt from Postgres, used for traversal and impact.
+- **Every feature step adds its own API endpoints and React page.** Every human action (approve, confirm or reject a link) is written to the audit log.
+
 ## Trust model
 **AI proposes, deterministic evidence verifies, humans approve.**
 
@@ -48,6 +59,18 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 
   These are recorded in `ground_truth.json`.
 - Neo4j: `docker compose up -d neo4j` (bolt://localhost:7687, neo4j/hveassurance).
+- **Database:**
+  - `DATABASE_URL` (in `.env`) is the PostgreSQL system of record. `HVE_DATABASE_URL` overrides it.
+  - With neither set, the fallback is `sqlite:///.workspace/hve_assurance.db`. The UI header shows which database is in use.
+  - Migrations: `hve-assurance db-upgrade`; the API also auto-migrates on startup.
+  - New migration: change `db/models.py`, autogenerate with Alembic, then **review it**. Autogenerate emits a bare `Text()` inside `JSONB(astext_type=...)`, which must become `sa.Text()`.
+- **API:** `hve-assurance serve` serves http://127.0.0.1:8000, with docs at `/docs`. It also serves the built React app from `web/dist`.
+- **Web (dev):**
+  - `cd web && npm run dev` serves http://localhost:5173 and proxies `/api` to :8000.
+  - After any API schema change, run `hve-assurance openapi && (cd web && npm run gen:api)`.
+  - `npm run build` typechecks and bundles.
+  - TypeScript is pinned to 5.9.3, because openapi-typescript needs the TS 5 compiler API.
+- **API tests** run on SQLite. They also run on PostgreSQL when `TEST_DATABASE_URL` connects; that database is wiped.
 
 ## Workflow rules
 - **Run pytest before every commit.** Commit only when it is green.
