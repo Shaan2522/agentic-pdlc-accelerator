@@ -244,6 +244,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/requirements/{requirement_id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Requirement */
+        post: operations["edit_requirement_api_projects__project_id__requirements__requirement_id__edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/requirements/{requirement_id}/approvals": {
         parameters: {
             query?: never;
@@ -396,6 +413,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/findings/{finding_row_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Decide Finding */
+        patch: operations["decide_finding_api_projects__project_id__findings__finding_row_id__patch"];
         trace?: never;
     };
     "/api/projects/{project_id}/audit": {
@@ -767,6 +801,18 @@ export interface components {
             path: string;
             link: components["schemas"]["LinkInfo"];
         };
+        /** FindingDecision */
+        FindingDecision: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "dismissed" | "requires-review";
+            /** Actor */
+            actor: string;
+            /** Comment */
+            comment?: string | null;
+        };
         /** FindingOut */
         FindingOut: {
             /** Id */
@@ -1137,6 +1183,27 @@ export interface components {
             versions: components["schemas"]["VersionOut"][];
             /** Findings */
             findings: components["schemas"]["FindingOut"][];
+        };
+        /** RequirementEdit */
+        RequirementEdit: {
+            /** Statement */
+            statement: string;
+            /**
+             * Criteria
+             * @description criterion ID -> new text; null removes
+             */
+            criteria?: {
+                [key: string]: string | null;
+            };
+            /** Reason */
+            reason: string;
+            /** Actor */
+            actor: string;
+            /**
+             * Version
+             * @description The version being edited; must be the current one
+             */
+            version: number;
         };
         /** RequirementListItem */
         RequirementListItem: {
@@ -1805,6 +1872,42 @@ export interface operations {
             };
         };
     };
+    edit_requirement_api_projects__project_id__requirements__requirement_id__edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirement_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     approve_api_projects__project_id__requirements__requirement_id__approvals_post: {
         parameters: {
             query?: never;
@@ -2120,6 +2223,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_finding_api_projects__project_id__findings__finding_row_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_row_id: number;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingOut"];
                 };
             };
             /** @description Validation Error */

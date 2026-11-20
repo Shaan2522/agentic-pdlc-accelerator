@@ -50,8 +50,8 @@ export default function ApprovalPanel({ requirementId, version, reviewStatus, ap
         <button className="btn-ghost" disabled={disabled} onClick={() => m.mutate("reject")}><Prohibit size={16} aria-hidden /> Reject</button>
         <span className="text-xs text-muted-foreground">current: {reviewStatus}</span>
       </div>
-      {m.isError && <p role="alert" className="mt-2 text-sm text-red-700">{String(m.error)}</p>}
-      {m.isSuccess && <p role="status" className="mt-2 text-sm text-emerald-700">Decision recorded in the audit log.</p>}
+      {m.isError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{String(m.error)}</p>}
+      {m.isSuccess && <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">Decision recorded in the audit log.</p>}
       {approvals.length > 0 && (
         <ul className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
           {[...approvals].reverse().map((a) => {

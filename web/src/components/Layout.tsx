@@ -46,14 +46,14 @@ const FLAT = NAV.flatMap((g) => g.items);
 
 function HealthBadge() {
   const { data, isError } = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
-  if (isError) return <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">API offline</span>;
+  if (isError) return <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-300">API offline</span>;
   if (!data) return null;
   const fallback = data.database_fallback;
   return (
     <span
       title={fallback ? "Running on the local SQLite fallback. PostgreSQL is the target system of record." : "Connected to PostgreSQL"}
       className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ${
-        !data.database_ok ? "bg-red-100 text-red-800"
+        !data.database_ok ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
           : fallback ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300"
             : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
       }`}
@@ -69,7 +69,7 @@ function GraphBadge() {
   const ok = data.graph_ok;
   return (
     <span title={data.graph_error ?? (data.graph_backend === "neo4j" ? "Projection synced to Neo4j after every write" : "In-memory graph projection")}
-      className={`hidden whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold sm:inline ${ok ? "bg-muted text-muted-foreground" : "bg-red-100 text-red-800"}`}>
+      className={`hidden whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold sm:inline ${ok ? "bg-muted text-muted-foreground" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>
       Graph: {data.graph_backend}{ok ? "" : " (unavailable)"}
     </span>
   );
@@ -99,7 +99,7 @@ export function IngestButton({ primary = false }: { primary?: boolean }) {
         <ArrowsClockwise size={16} aria-hidden className={m.isPending ? "animate-spin" : ""} />
         {m.isPending ? "Ingesting…" : "Run ingestion"}
       </button>
-      {m.isError && <span role="alert" className="text-xs text-red-700">{String(m.error)}</span>}
+      {m.isError && <span role="alert" className="text-xs text-red-700 dark:text-red-400">{String(m.error)}</span>}
     </span>
   );
 }

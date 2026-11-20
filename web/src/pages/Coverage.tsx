@@ -56,7 +56,7 @@ export default function Coverage() {
             <Stat label="Orphan tests" value={c.orphan_tests.length} tone={c.orphan_tests.length ? "amber" : "green"}
               hint={c.orphan_tests.map((t) => t.split("::").pop()).join(", ") || "Every test verifies a criterion"} />
           </div>
-          <div className="card overflow-x-auto">
+          <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
             <table className="table-base">
               <thead>
                 <tr><th>Requirement</th><th>Type</th>{KINDS.map((k) => <th key={k}>{k} cases</th>)}<th>Gaps</th></tr>

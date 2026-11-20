@@ -450,3 +450,44 @@ def test_neo4j_projection_matches_memory_and_follows_writes(tmp_path):
         assert edge["status"] == "confirmed" and edge["decided_by"] == "qa.lead"
         graph_sync.reader("KYC-POC").clear()
     db.engine.dispose()
+
+
+# ---------------------------------------------------------------------------- step 9: edits, finding decisions
+
+
+def test_human_edit_creates_new_version_through_change_path(ingested):
+    _approve(ingested, "REQ-017", 1)
+    body = {"statement": "The system should complete a 5 MB upload within 3 seconds at the 95th percentile.",
+            "criteria": {"AC-017-01": "A 5 MB upload completes within 3 seconds at the 95th percentile."},
+            "reason": "Make the performance requirement measurable", "actor": "ba.lee", "version": 1}
+    r = ingested.post(f"{P}/requirements/REQ-017/edits", json=body)
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["cr_id"] == "EDIT-REQ-017-v2" and (d["from_version"], d["to_version"]) == (1, 2)
+    assert d["diff"]["criteria_added"] == ["AC-017-01"]
+    assert [(a["version"], a["state"]) for a in d["stale_approvals"]] == [(1, "stale")]
+    det = ingested.get(f"{P}/requirements/REQ-017").json()
+    assert det["requirement"]["version"] == 2 and det["source"]["document"] == "manual_edits/EDIT-REQ-017-v2.md"
+    assert any(h["number"] for h in det["source"]["lines"] if h["highlighted"])
+    assert ingested.post(f"{P}/requirements/REQ-017/edits", json=body).status_code == 409          # stale version
+    same = {**body, "version": 2}
+    assert ingested.post(f"{P}/requirements/REQ-017/edits", json=same).status_code == 422           # nothing changed
+    q = {x["requirement_id"]: x for x in ingested.get(f"{P}/quality").json()}
+    assert ingested.get(f"{P}/audit").json()[0]["action"] == "change-request-applied"
+    assert q["REQ-017"]["version"] == 2 and q["REQ-017"]["score"] > 40          # measurable now: score improved
+    assert not any(i["rule"] == "missing-threshold" for i in q["REQ-017"]["issues"])
+
+
+def test_resolving_a_contradiction_is_audited_and_affects_rtm(ingested):
+    contr = ingested.get(f"{P}/consistency").json()["contradictions"]
+    for f in contr:
+        r = ingested.patch(f"{P}/findings/{f['id']}", json={"status": "dismissed", "actor": "arch.kim",
+                                                            "comment": "accepted risk for the PoC"})
+        assert r.status_code == 200 and r.json()["status"] == "dismissed"
+    det = ingested.get(f"{P}/requirements/REQ-014").json()
+    assert not any("contradiction" in x for x in det["reasons"])
+    assert ingested.get(f"{P}/audit").json()[0]["action"] == "finding-dismissed"
+    run = ingested.post(f"{P}/runs", json={}).json()                     # re-ingest keeps the human decision
+    statuses = {f["status"] for f in ingested.get(f"{P}/consistency").json()["contradictions"]}
+    assert statuses == {"dismissed"} and run["status"] == "completed"
+    assert ingested.patch(f"{P}/findings/999999", json={"status": "resolved", "actor": "a.b"}).status_code == 404

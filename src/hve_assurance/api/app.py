@@ -29,6 +29,7 @@ from hve_assurance.api.service import (
     PathNotAllowed,
     apply_change_request_db,
     available_change_requests,
+    edit_requirement_db,
     Projection,
     build_projection,
     ensure_default_project,
@@ -515,6 +516,33 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                 unit_convention="1 MB = 1,048,576 bytes (binary). Sizes matching only the decimal "
                                                 "reading (1,000,000 bytes) are reported as unit ambiguities.")
 
+    # ---- human edit -> new version through the change-request path
+    @app.post("/api/projects/{project_id}/requirements/{requirement_id}/edits", response_model=s.ChangeRequestDetail,
+              status_code=201, tags=["governance"])
+    def edit_requirement(requirement_id: str, body: s.RequirementEdit, request: Request,
+                         project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        current = session.scalars(select(RequirementVersionRow).where(
+            RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
+            RequirementVersionRow.is_current.is_(True))).first()
+        if current is None:
+            raise HTTPException(404, f"Requirement {requirement_id} not found")
+        if body.version != current.version:
+            raise HTTPException(409, f"{requirement_id} is now v{current.version}; you edited v{body.version}.")
+        same_text = " ".join(body.statement.split()) == " ".join(current.statement.split())
+        texts = {c.criterion_id: c.text for c in current.criteria}
+        same_criteria = all(texts.get(k) == (None if v is None else " ".join(v.split())) for k, v in body.criteria.items())
+        if same_text and same_criteria:
+            raise HTTPException(422, "Nothing changed")
+        try:
+            row = edit_requirement_db(session, project, requirement_id, body.statement, body.criteria, body.reason,
+                                      body.actor)
+        except ChangeRequestConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (ChangeRequestError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        request.app.state.graph.sync(session, project.id)
+        return _cr_detail(session, project, row)
+
     # ---- approvals (human only; bound to version + content hash)
     @app.post("/api/projects/{project_id}/requirements/{requirement_id}/approvals", response_model=s.ApprovalOut,
               status_code=201, tags=["governance"])
@@ -611,6 +639,24 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                                         FindingRow.active.is_(True)).order_by(FindingRow.id))
         return [s.FindingOut(id=r.id, finding_id=r.finding_id, kind=r.kind, message=r.message, severity=r.severity,
                              artifact_ids=r.artifact_ids or [], evidence=r.evidence, status=r.status) for r in rows]
+
+    @app.patch("/api/projects/{project_id}/findings/{finding_row_id}", response_model=s.FindingOut, tags=["review"])
+    def decide_finding(finding_row_id: int, body: s.FindingDecision, request: Request,
+                       project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        from hve_assurance.db.models import FindingRow as _FindingRow
+
+        row = session.get(_FindingRow, finding_row_id)
+        if row is None or row.project_id != project.id:
+            raise HTTPException(404, f"Finding {finding_row_id} not found")
+        before = {"status": row.status}
+        row.status = body.status
+        repo_db.audit(session, project.id, body.actor, f"finding-{body.status}", "finding", row.finding_id,
+                      before=before, after={"status": row.status}, comment=body.comment)
+        session.flush()
+        request.app.state.graph.sync(session, project.id)
+        return s.FindingOut(id=row.id, finding_id=row.finding_id, kind=row.kind, message=row.message,
+                            severity=row.severity, artifact_ids=row.artifact_ids or [], evidence=row.evidence,
+                            status=row.status)
 
     @app.get("/api/projects/{project_id}/audit", response_model=list[s.AuditOut], tags=["review"])
     def audit_log(limit: int = Query(200, ge=1, le=1000), project: Project = Depends(get_project),

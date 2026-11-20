@@ -38,7 +38,7 @@ export default function Links() {
             <div className="inline-flex rounded-lg border border-border p-0.5" role="tablist">
               {(["review", "all"] as const).map((v) => (
                 <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                  className={`rounded-md px-3 py-1 text-sm ${view === v ? "bg-brand-600 text-white" : "text-muted-foreground"}`}>
+                  className={`rounded-md px-3 py-1 text-sm ${view === v ? "bg-primary text-on-primary" : "text-muted-foreground"}`}>
                   {v === "review" ? "Needs review" : "All links"}
                 </button>
               ))}
@@ -51,8 +51,8 @@ export default function Links() {
           Enter your name as reviewer to confirm or reject links. Every decision is written to the audit log.
         </p>
       )}
-      {decide.isError && <p className="mb-3 text-sm text-red-700">{String(decide.error)}</p>}
-      <div className="card overflow-auto">
+      {decide.isError && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{String(decide.error)}</p>}
+      <div className="card overflow-auto" tabIndex={0} role="region" aria-label="Scrollable table">
         <table className="table-base">
           <thead><tr><th>From</th><th>Relation</th><th>To</th><th>Status</th><th>Evidence</th><th>Decision</th></tr></thead>
           <tbody>

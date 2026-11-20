@@ -30,7 +30,7 @@ function ApplyCard({ cr }: { cr: AvailableChangeRequest }) {
       </div>
       <p className="mt-2 text-sm"><span className="text-muted-foreground">New statement: </span>{cr.new_statement}</p>
       {cr.warnings.length > 0 && (
-        <ul className="mt-2 text-sm text-red-700">{cr.warnings.map((w) => <li key={w} className="flex items-center gap-1"><Warning size={14} aria-hidden />{w}</li>)}</ul>
+        <ul className="mt-2 text-sm text-red-700 dark:text-red-400">{cr.warnings.map((w) => <li key={w} className="flex items-center gap-1"><Warning size={14} aria-hidden />{w}</li>)}</ul>
       )}
       {!cr.applied && (
         <div className="mt-3">
@@ -49,7 +49,7 @@ function ApplyCard({ cr }: { cr: AvailableChangeRequest }) {
                 </button>
                 <button className="btn-ghost" onClick={() => setConfirming(false)} disabled={apply.isPending}>Cancel</button>
               </div>
-              {apply.isError && <p role="alert" className="mt-2 text-red-700">{String(apply.error)}</p>}
+              {apply.isError && <p role="alert" className="mt-2 text-red-700 dark:text-red-400">{String(apply.error)}</p>}
             </div>
           )}
           {actor.trim().length < 2 && <p className="mt-2 text-xs text-muted-foreground">Set your reviewer name (top of this page) to apply.</p>}

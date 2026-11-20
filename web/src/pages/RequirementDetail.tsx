@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, type CriterionDetail, type TaskDetail } from "../api/client";
 import { QueryState } from "../components/NeedsIngestion";
 import ApprovalPanel from "../components/ApprovalPanel";
+import RequirementEditor from "../components/RequirementEditor";
 import TraceGraph, { GraphLegend } from "../components/TraceGraph";
 import { LinkBadge, Outcome, PageHeader, Pill, SeverityBadge, StatusBadge } from "../components/ui";
 import { useProject } from "../project";
@@ -36,7 +37,11 @@ export default function RequirementDetail() {
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
             <div className="min-w-0 space-y-4 xl:col-span-3">
               <section className="card p-5">
-                <h2 className="text-sm font-semibold">Requirement</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Requirement</h2>
+                  <RequirementEditor key={d.requirement.version} requirementId={d.requirement.requirement_id}
+                    version={d.requirement.version} statement={d.requirement.statement} criteria={d.criteria} />
+                </div>
                 <p className="mt-2 text-base">{d.requirement.statement}</p>
                 {d.reasons.length > 0 && (
                   <ul className="mt-4 space-y-1 text-sm">
@@ -54,7 +59,7 @@ export default function RequirementDetail() {
                 {d.source ? (
                   <>
                     <p className="mt-1 text-xs text-muted-foreground">{d.source.document} · §{d.source.section} · lines {d.source.line_start}–{d.source.line_end}</p>
-                    <pre className="mt-3 overflow-x-auto rounded-lg bg-muted py-2 font-mono text-xs leading-relaxed">
+                    <pre tabIndex={0} aria-label="Source passage" className="mt-3 overflow-x-auto rounded-lg bg-muted py-2 font-mono text-xs leading-relaxed">
                       {d.source.lines.map((l) => (
                         <div key={l.number} className={l.highlighted ? "bg-yellow-100 dark:bg-yellow-900/40" : ""}>
                           <span className="inline-block w-10 select-none pr-3 text-right text-muted-foreground">{l.number}</span>
@@ -64,7 +69,7 @@ export default function RequirementDetail() {
                     </pre>
                   </>
                 ) : (
-                  <p className="mt-2 text-sm text-violet-700">No supporting passage: this item is AI-proposed and needs human review.</p>
+                  <p className="mt-2 text-sm text-violet-700 dark:text-violet-300">No supporting passage: this item is AI-proposed and needs human review.</p>
                 )}
               </section>
 
@@ -162,7 +167,7 @@ function Criterion({ c }: { c: CriterionDetail }) {
                 <span className="text-[11px] text-muted-foreground">conf {t.link.confidence.toFixed(2)}</span>
               )}
               {t.link.evidence && <span className="w-full pl-5 text-[11px] text-muted-foreground">{t.link.evidence}</span>}
-              {t.message && <span className="w-full pl-5 text-[11px] text-red-700">{t.message}</span>}
+              {t.message && <span className="w-full pl-5 text-[11px] text-red-700 dark:text-red-400">{t.message}</span>}
             </li>
           ))}
         </ul>

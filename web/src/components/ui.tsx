@@ -8,7 +8,7 @@ import {
   XCircle,
   type Icon,
 } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 
 // Status is always icon + text + colour (never colour alone).
@@ -88,6 +88,7 @@ export function Pill({ children, tone = "slate" }: { children: ReactNode; tone?:
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  useEffect(() => { document.title = `${title} · HVE Assurance`; }, [title]);
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">

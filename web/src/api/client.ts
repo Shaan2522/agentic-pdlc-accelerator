@@ -31,6 +31,8 @@ export type ChangeRequest = S["ChangeRequestOut"];
 export type ChangeRequestDetail = S["ChangeRequestDetail"];
 export type ImpactItem = S["ImpactItemOut"];
 export type ImpactDecision = S["ImpactDecision"];
+export type RequirementEdit = S["RequirementEdit"];
+export type FindingDecision = S["FindingDecision"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -92,6 +94,10 @@ export const api = {
   approve: (projectId: string, rid: string, body: ApprovalIn) =>
     request<Approval>(`${p(projectId)}/requirements/${encodeURIComponent(rid)}/approvals`, { method: "POST", body: JSON.stringify(body) }),
   approvals: (projectId: string) => request<Approval[]>(`${p(projectId)}/approvals`),
+  editRequirement: (projectId: string, rid: string, body: RequirementEdit) =>
+    request<ChangeRequestDetail>(`${p(projectId)}/requirements/${encodeURIComponent(rid)}/edits`, { method: "POST", body: JSON.stringify(body) }),
+  decideFinding: (projectId: string, id: number, body: FindingDecision) =>
+    request<Finding>(`${p(projectId)}/findings/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   availableChangeRequests: (projectId: string) => request<AvailableChangeRequest[]>(`${p(projectId)}/change-requests/available`),
   changeRequests: (projectId: string) => request<ChangeRequest[]>(`${p(projectId)}/change-requests`),
   applyChangeRequest: (projectId: string, path: string, actor: string, provider?: string) =>

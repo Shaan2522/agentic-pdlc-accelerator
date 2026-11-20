@@ -785,6 +785,67 @@
         }
       }
     },
+    "/api/projects/{project_id}/requirements/{requirement_id}/edits": {
+      "post": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Edit Requirement",
+        "operationId": "edit_requirement_api_projects__project_id__requirements__requirement_id__edits_post",
+        "parameters": [
+          {
+            "name": "requirement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Requirement Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/requirements/{requirement_id}/approvals": {
       "post": {
         "tags": [
@@ -1284,6 +1345,67 @@
                     "$ref": "#/components/schemas/FindingOut"
                   },
                   "title": "Response List Findings Api Projects  Project Id  Findings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/findings/{finding_row_id}": {
+      "patch": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Decide Finding",
+        "operationId": "decide_finding_api_projects__project_id__findings__finding_row_id__patch",
+        "parameters": [
+          {
+            "name": "finding_row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Finding Row Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingOut"
                 }
               }
             }
@@ -2372,6 +2494,43 @@
           "link"
         ],
         "title": "FileEvidence"
+      },
+      "FindingDecision": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "dismissed",
+              "requires-review"
+            ],
+            "title": "Status"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "actor"
+        ],
+        "title": "FindingDecision"
       },
       "FindingOut": {
         "properties": {
@@ -3542,6 +3701,56 @@
           "findings"
         ],
         "title": "RequirementDetail"
+      },
+      "RequirementEdit": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 5,
+            "title": "Statement"
+          },
+          "criteria": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Criteria",
+            "description": "criterion ID -> new text; null removes"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The version being edited; must be the current one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement",
+          "reason",
+          "actor",
+          "version"
+        ],
+        "title": "RequirementEdit"
       },
       "RequirementListItem": {
         "properties": {

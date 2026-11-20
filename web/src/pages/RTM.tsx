@@ -41,7 +41,7 @@ export default function RTM() {
           </>
         }
       />
-      <div className="card overflow-auto" style={{ maxHeight: "calc(100vh - 210px)" }}>
+      <div className="card overflow-auto" style={{ maxHeight: "calc(100vh - 210px)" }} tabIndex={0} role="region" aria-label="Scrollable table">
         <table className="table-base">
           <thead>
             <tr>
@@ -61,13 +61,13 @@ export default function RTM() {
                 </td>
                 <td className="min-w-56">
                   <span className="font-mono text-xs">{r.criterion_id}</span>
-                  {r.criterion_origin === "generated" && <span className="ml-1 text-[10px] text-violet-700">AI</span>}
+                  {r.criterion_origin === "generated" && <span className="ml-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">AI</span>}
                   <div className="text-xs">{r.criterion}</div>
                 </td>
                 <td className="whitespace-nowrap font-mono text-xs">{split(r.hve_tasks).map((t) => <div key={t}>{t.replace("TASK:", "")}</div>)}</td>
                 <td className="font-mono text-[11px]">{split(r.code_evidence).map((c) => <div key={c}>{c}</div>)}</td>
                 <td className="font-mono text-[11px]">{split(r.test_cases).map((t) => <div key={t}>{t}</div>)}</td>
-                <td className="whitespace-nowrap text-xs">{r.latest_result === "no test" ? <span className="text-red-700">no test</span> : <Outcome outcome={r.latest_result} />}</td>
+                <td className="whitespace-nowrap text-xs">{r.latest_result === "no test" ? <span className="text-red-700 dark:text-red-400">no test</span> : <Outcome outcome={r.latest_result} />}</td>
                 <td>{r.link_status !== "-" && <LinkBadge status={r.link_status} />}</td>
                 <td className="min-w-64 text-[11px] text-muted-foreground">
                   {r.reasons.split(" | ").filter(Boolean).map((x) => (

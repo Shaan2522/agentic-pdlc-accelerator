@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from hve_assurance.ai.llm import get_provider
 from hve_assurance.assurance import rtm
+from hve_assurance.assurance.quality import assess as quality_assess
 from hve_assurance.assurance.change_package import build_package, render_markdown
 from hve_assurance.assurance.contradictions import check_consistency, extract_constraints
 from hve_assurance.assurance.impact import analyse_impact
@@ -165,12 +166,52 @@ def apply_change_request_db(session: Session, project: Project, cr_rel_path: str
                             provider_name: str | None = None) -> ChangeRequestRow:
     """Apply a change-request document: new requirement version (old one superseded and kept), impact analysis,
     stale evidence, contradictions against the new version, and the HVE change package. Audited."""
-    provider = get_provider(provider_name)
     dataset = safe_path(project.dataset_path)
     path = safe_path(str(Path(project.dataset_path) / cr_rel_path))
     if not path.is_relative_to(dataset / "change_requests"):
         raise PathNotAllowed("Change requests must live in the dataset's change_requests/ folder")
-    cr = parse_change_request(path, dataset)
+    return _apply_parsed_change(session, project, parse_change_request(path, dataset), actor, provider_name)
+
+
+def edit_requirement_db(session: Session, project: Project, requirement_id: str, statement: str,
+                        criteria: dict[str, str | None], reason: str, actor: str,
+                        provider_name: str | None = None) -> ChangeRequestRow:
+    """A human edit of a requirement (spec Feature 2: "editing creates a new version").
+
+    The edit is recorded as a generated change-request document (``EDIT-...``) so it goes through exactly the
+    same path as a formal change request: new version, impact analysis, stale evidence, package, audit."""
+    from hve_assurance.hashing import file_hash
+    from hve_assurance.ingest.cr_parser import ParsedChangeRequest
+
+    current = session.scalars(select(RequirementVersionRow).where(
+        RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
+        RequirementVersionRow.is_current.is_(True))).first()
+    if current is None:
+        raise ChangeRequestConflict(f"Requirement {requirement_id} not found")
+    edit_id = f"EDIT-{requirement_id}-v{current.version + 1}"
+    new_statement = " ".join(statement.split())
+    lines = [f"# Change Request: {edit_id}", "", "| Field | Value |", "|---|---|", f"| Change request | {edit_id} |",
+             f"| Requirement | {requirement_id} |", f"| Requestor | {actor} |",
+             f"| Date | {utcnow().date().isoformat()} |", "| Category | editorial |", "", "## Reason", "",
+             reason.strip(), "", "## New statement", "", new_statement, "", "## Acceptance criteria changes", ""]
+    for cid, text in criteria.items():
+        lines.append(f"- **{cid}**: {'removed' if text is None else ' '.join(text.split())}")
+    text = "\n".join(lines) + "\n"
+    path = f"manual_edits/{edit_id}.md"
+    doc = parse_markdown(text, path)
+    stmt = next(b for b in doc.blocks if b.section == "New statement")
+    cr = ParsedChangeRequest(
+        cr_id=edit_id, requirement_id=requirement_id, path=path, text=text,
+        content_hash=file_hash(text.encode("utf-8")), requestor=actor, date=utcnow().date().isoformat(),
+        category="editorial", reason=reason.strip(), new_statement=new_statement,
+        new_statement_lines=(stmt.line_start, stmt.line_end),
+        ac_changes={k: (None if v is None else " ".join(v.split())) for k, v in criteria.items()})
+    return _apply_parsed_change(session, project, cr, actor, provider_name)
+
+
+def _apply_parsed_change(session: Session, project: Project, cr, actor: str,
+                         provider_name: str | None = None) -> ChangeRequestRow:
+    provider = get_provider(provider_name)
     if repo_db.latest_run(session, project.id) is None:
         raise ChangeRequestConflict("Ingest the project before applying change requests")
     if cr.cr_id and session.scalars(select(ChangeRequestRow).where(
@@ -206,6 +247,7 @@ def apply_change_request_db(session: Session, project: Project, cr_rel_path: str
             f.active = False
     contradictions = check_consistency([new], constraints, [])
     repo_db.add_findings(session, project.id, contradictions)
+    repo_db.persist_quality(session, project.id, None, quality_assess([new], provider))   # assess the new wording
 
     row = ChangeRequestRow(
         project_id=project.id, cr_id=cr.cr_id, requirement_id=cr.requirement_id, from_version=diff.from_version,

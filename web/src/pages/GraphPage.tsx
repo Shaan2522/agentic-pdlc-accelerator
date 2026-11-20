@@ -40,7 +40,7 @@ export default function GraphPage() {
         <span>{g.data ? `${g.data.nodes.length} nodes · ${g.data.edges.length} edges` : ""}</span>
         <GraphLegend />
       </div>
-      {g.isError && <p className="text-sm text-red-700">{String(g.error)}</p>}
+      {g.isError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{String(g.error)}</p>}
       {g.data && <TraceGraph graph={g.data} height={680} />}
     </QueryState>
   );

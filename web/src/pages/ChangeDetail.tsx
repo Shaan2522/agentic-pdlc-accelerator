@@ -52,7 +52,7 @@ function ItemCard({ item, crId, actor }: { item: ImpactItem; crId: string; actor
       ? <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground"><Prohibit size={12} aria-hidden />not affected · {item.decided_by}</span>
       : <Pill tone="violet">proposed</Pill>;
   return (
-    <li className={`card p-4 ${item.status === "not-affected" ? "opacity-70" : ""}`}>
+    <li className={`card p-4 ${item.status === "not-affected" ? "border-dashed" : ""}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[11px] text-muted-foreground">#{item.rank}</span>
         <I size={18} aria-hidden className="text-secondary" />
@@ -64,7 +64,7 @@ function ItemCard({ item, crId, actor }: { item: ImpactItem; crId: string; actor
       <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">{item.evidence.map((e) => <li key={e}>{e}</li>)}</ul>
       {item.explanation && (
         <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-violet-50 px-3 py-2 text-sm dark:bg-violet-950">
-          <Robot size={16} aria-label="AI explanation" className="mt-0.5 shrink-0 text-violet-700" />
+          <Robot size={16} aria-label="AI explanation" className="mt-0.5 shrink-0 text-violet-700 dark:text-violet-300" />
           <span><span className="font-semibold">AI explanation ({item.explanation_source}): </span>{item.explanation}</span>
         </p>
       )}
@@ -81,7 +81,7 @@ function ItemCard({ item, crId, actor }: { item: ImpactItem; crId: string; actor
         {item.status !== "not-affected" && <button className="btn-ghost" disabled={disabled} onClick={() => decide.mutate("not-affected")}><Prohibit size={14} aria-hidden /> Not affected</button>}
         {item.status !== "proposed" && <button className="btn-ghost" disabled={disabled} onClick={() => decide.mutate("reset")}><ArrowCounterClockwise size={14} aria-hidden /> Reset</button>}
       </div>
-      {decide.isError && <p role="alert" className="mt-2 text-sm text-red-700">{String(decide.error)}</p>}
+      {decide.isError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{String(decide.error)}</p>}
     </li>
   );
 }
@@ -137,7 +137,7 @@ export default function ChangeDetail() {
               <p className="mt-2 text-sm font-medium">{d.diff.new_statement}</p>
               <p className="mt-2 font-mono text-[10px] text-muted-foreground">{d.diff.new_hash.slice(0, 23)}…</p>
             </div>
-            <div className="card overflow-x-auto lg:col-span-2">
+            <div className="card overflow-x-auto lg:col-span-2" tabIndex={0} role="region" aria-label="Constraint and criteria changes">
               <table className="table-base">
                 <thead><tr><th>Constraint</th><th>v{d.from_version}</th><th /><th>v{d.to_version}</th></tr></thead>
                 <tbody>

@@ -468,6 +468,20 @@ class ImpactDecision(BaseModel):
     comment: str | None = Field(None, max_length=1000)
 
 
+class RequirementEdit(BaseModel):
+    statement: str = Field(min_length=5, max_length=4000)
+    criteria: dict[str, str | None] = Field(default_factory=dict, description="criterion ID -> new text; null removes")
+    reason: str = Field(min_length=3, max_length=1000)
+    actor: str = Field(min_length=2, max_length=100)
+    version: int = Field(description="The version being edited; must be the current one")
+
+
+class FindingDecision(BaseModel):
+    status: Literal["resolved", "dismissed", "requires-review"]
+    actor: str = Field(min_length=2, max_length=100)
+    comment: str | None = Field(None, max_length=1000)
+
+
 ProjectOut.model_rebuild()
 SourcePassage.model_rebuild()
 

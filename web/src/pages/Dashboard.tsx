@@ -111,7 +111,7 @@ export default function Dashboard() {
               <h2 id="rq" className="text-sm font-semibold">Requirements at a glance</h2>
               <Link to="/rtm" className="text-sm text-secondary hover:underline">Open matrix <ArrowRight size={14} aria-hidden className="inline" /></Link>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
               <table className="table-base">
                 <thead><tr><th>Requirement</th><th>Status</th><th>Tests</th><th>Statement</th></tr></thead>
                 <tbody>
