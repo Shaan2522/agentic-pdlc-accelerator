@@ -59,3 +59,25 @@ class CandidateLink(BaseModel):
 
 class LinkOutput(BaseModel):
     links: list[CandidateLink] = Field(default_factory=list)
+
+
+QualityRule = Literal["vague-term", "missing-threshold", "multiple-behaviours", "missing-observable-response",
+                      "missing-failure-condition", "untestable", "ambiguous-scope", "security-privacy-gap", "other"]
+
+
+class QualityIssue(BaseModel):
+    rule: QualityRule
+    severity: Literal["low", "medium", "high"] = "medium"
+    evidence: str | None = Field(None, description="Exact words from the statement that trigger the issue")
+    message: str
+
+
+class QualityReview(BaseModel):
+    requirement_id: str
+    issues: list[QualityIssue] = Field(default_factory=list)
+    clarifying_questions: list[str] = Field(default_factory=list)
+    suggested_rewrite: str | None = Field(None, description="Measurable, testable rewrite; null if fine")
+
+
+class QualityOutput(BaseModel):
+    reviews: list[QualityReview] = Field(default_factory=list)

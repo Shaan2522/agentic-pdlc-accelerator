@@ -16,6 +16,17 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
   - the audit log.
 - **The graph store** (in-memory, Neo4j from step 7) is a projection rebuilt from Postgres, used for traversal and impact.
 - **Every feature step adds its own API endpoints and React page.** Every human action (approve, confirm or reject a link) is written to the audit log.
+- **UI design system:** [design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md).
+  - It was generated with the UI UX Pro Max skill (nextlevelbuilder/ui-ux-pro-max-skill @ 2de1134). Read it before building any page.
+  - Tokens live in `web/src/index.css` (`@theme`): primary, secondary, accent, muted, border, and so on. Never hard-code hex values in components.
+  - Phosphor SVG icons only (`@phosphor-icons/react`). No emoji or Unicode glyphs as icons.
+  - Status always shows as icon plus text, never colour alone.
+  - Keep visible focus rings and respect `prefers-reduced-motion`.
+  - No horizontal scroll at 375px.
+  - Fonts are Lexend (headings) and Source Sans 3 (body), self-hosted via `@fontsource-variable`.
+- **LLM providers:** `offline` (generic rules), `groq` (`GROQ_API_KEY`, default model `openai/gpt-oss-120b`) and `azure`.
+  - Groq and Azure share `ai/openai_compat.py`. The fallback chain is: strict `json_schema`, then JSON mode, then one validation retry, then a warning and an empty result.
+  - LLM output is always verified by `ai/extraction.py` and `ai/linking.py`.
 
 ## Trust model
 **AI proposes, deterministic evidence verifies, humans approve.**

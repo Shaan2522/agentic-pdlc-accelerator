@@ -13,7 +13,9 @@ from pathlib import Path
 from hve_assurance.ai.extraction import ExtractionResult, extract_requirements
 from hve_assurance.ai.linking import EvidenceBundle, LinkingResult, build_links
 from hve_assurance.ai.llm import LLMProvider
-from hve_assurance.assurance import rtm
+from hve_assurance.assurance import quality, rtm
+from hve_assurance.assurance.contradictions import check_consistency, extract_constraints
+from hve_assurance.assurance.coverage import coverage_report
 from hve_assurance.config import REPO_ROOT
 from hve_assurance.graph import mapping
 from hve_assurance.graph.store import GraphStore
@@ -38,6 +40,7 @@ class AssuranceRun:
     git_commits: int | None = None
     linking: LinkingResult = field(default_factory=LinkingResult)
     findings: list[Finding] = field(default_factory=list)
+    quality: list[quality.QualityResult] = field(default_factory=list)
     rtm_rows: list[rtm.RTMRow] = field(default_factory=list)
     summaries: list[rtm.RequirementSummary] = field(default_factory=list)
     outputs: dict[str, Path] = field(default_factory=dict)
@@ -131,6 +134,16 @@ def ingest_repository(run: AssuranceRun, repo: Path | None, provider: LLMProvide
     return run
 
 
+def analyse(run: AssuranceRun, provider: LLMProvider) -> AssuranceRun:
+    """Consistency checks, requirement quality, and provider warnings (spec Features 4, 11)."""
+    constraints = extract_constraints(run.repo, run.scan) if run.repo else []
+    run.findings += check_consistency(run.extraction.requirements, constraints, run.linking.links)
+    run.quality = quality.assess(run.extraction.requirements, provider)
+    for warning in getattr(provider, "warnings", []):
+        run.findings.append(_note("llm-warning", warning, Severity.MEDIUM))
+    return run
+
+
 def _dump(path: Path, items: list) -> Path:
     path.write_text(json.dumps([i.model_dump(mode="json") for i in items], indent=2, ensure_ascii=False),
                     encoding="utf-8")
@@ -145,6 +158,13 @@ def build_outputs(run: AssuranceRun, store: GraphStore, out_dir: Path) -> Assura
     run.outputs["requirements"] = _dump(out_dir / "requirements.json", run.extraction.requirements)
     run.outputs["links"] = _dump(out_dir / "links.json", run.linking.links)
     run.outputs["findings"] = _dump(out_dir / "findings.json", run.findings)
+    quality_path = out_dir / "quality.json"
+    quality_path.write_text(json.dumps([q.as_dict() for q in run.quality], indent=2, ensure_ascii=False), encoding="utf-8")
+    run.outputs["quality"] = quality_path
+    coverage_path = out_dir / "coverage.json"
+    coverage_path.write_text(json.dumps(coverage_report(store).as_dict(), indent=2, ensure_ascii=False),
+                             encoding="utf-8")
+    run.outputs["coverage"] = coverage_path
     if hasattr(store, "save"):
         store.save(out_dir / "graph.json")
         run.outputs["graph"] = out_dir / "graph.json"
@@ -156,4 +176,5 @@ def run_demo(dataset: Path, out_dir: Path, provider: LLMProvider, store: GraphSt
     store.clear()
     run = ingest_and_extract(dataset, provider, store, project_id)
     ingest_repository(run, resolve_repo(dataset, repo), provider, store, project_id)
+    analyse(run, provider)
     return build_outputs(run, store, out_dir)

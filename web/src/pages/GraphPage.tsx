@@ -25,18 +25,18 @@ export default function GraphPage() {
         actions={
           <>
             <select value={focus} onChange={(e) => setFocus(e.target.value)} aria-label="Focus requirement"
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+              className="field">
               <option value="">Whole project</option>
               {reqs.data?.map((r) => <option key={r.requirement_id} value={r.requirement_id}>{r.requirement_id}</option>)}
             </select>
             <select value={hops} onChange={(e) => setHops(Number(e.target.value))} aria-label="Hops" disabled={!focus}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+              className="field">
               <option value={1}>1 hop</option><option value={2}>2 hops</option><option value={3}>3 hops</option>
             </select>
           </>
         }
       />
-      <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+      <div className="mb-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <span>{g.data ? `${g.data.nodes.length} nodes · ${g.data.edges.length} edges` : ""}</span>
         <GraphLegend />
       </div>

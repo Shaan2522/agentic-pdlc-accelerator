@@ -34,7 +34,8 @@ from hve_assurance.api.service import (
 )
 from hve_assurance.config import REPO_ROOT, load_settings
 from hve_assurance.db import repository as repo_db
-from hve_assurance.db.models import AuditLog, Project, Run, SourceDocument, TraceLinkRow
+from hve_assurance.assurance.coverage import coverage_report
+from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.store import within_hops
@@ -176,6 +177,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         settings = load_settings()
         return s.Health(status="ok" if ok else "degraded", database_backend=info["backend"], database_ok=ok,
                         database_fallback=info["fallback"], llm_provider=settings.llm_provider,
+                        available_providers=settings.available_providers(),
                         graph_backend="memory-projection", version=__version__)
 
     # ---- projects / runs
@@ -202,7 +204,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                session: Session = Depends(get_session)):
         try:
             run = run_ingestion(session, project, body.provider if body else None)
-        except (PathNotAllowed, FileNotFoundError) as exc:
+        except (PathNotAllowed, FileNotFoundError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
         except NotImplementedError as exc:
             raise HTTPException(501, str(exc)) from exc
@@ -231,6 +233,9 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         impl = sum(1 for r in reqs if store.neighbors(r["key"], [m.ADDRESSED_BY], "out",
                                                      ["proposed", "confirmed", "verified"]))
         counts = Counter(x.assurance_status.value for x in proj.summaries)
+        current_versions = {(r["requirement_id"], r["version"]) for r in reqs}
+        scores = [q.score for q in session.scalars(select(QualityAssessmentRow).where(
+            QualityAssessmentRow.project_id == project.id)) if (q.requirement_id, q.version) in current_versions]
         return s.Dashboard(
             project_id=project.id, last_run=_run_out(repo_db.latest_run(session, project.id)),
             requirements_total=len(reqs),
@@ -247,7 +252,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             links_by_status=dict(Counter(r.status for r in link_rows)),
             links_by_type=dict(Counter(r.rel_type for r in link_rows)),
             findings_by_severity=dict(Counter(f.severity.value for f in proj.findings)),
-            hve_tasks=len(store.nodes("HVETask")))
+            hve_tasks=len(store.nodes("HVETask")),
+            contradictions=sum(1 for f in proj.findings if f.kind == "contradiction"),
+            unit_ambiguities=sum(1 for f in proj.findings if f.kind == "unit-ambiguity"),
+            quality_average=round(sum(scores) / len(scores), 1) if scores else None,
+            quality_flagged=sum(1 for x in scores if x < 85))
 
     # ---- requirements
     def _list_items(session: Session, project: Project, proj: Projection) -> list[s.RequirementListItem]:
@@ -322,8 +331,8 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                 criterion_id=ac["criterion_id"], text=ac["text"], kind=ac["kind"], origin=ac["origin"],
                 classification=ac["classification"], review_status=ac["review_status"],
                 line_start=ac.get("src_line_start"), tests=tests,
-                status=row.assurance_status if row else "red",
-                reasons=[r for r in (row.reasons.split(" | ") if row and row.reasons else [])]))
+                status=row.criterion_status if row else "red",
+                reasons=[r for r in (row.criterion_reasons.split(" | ") if row and row.criterion_reasons else [])]))
 
         tasks = []
         for edge, task in store.neighbors(rkey, [m.ADDRESSED_BY], "out", ["proposed", "confirmed", "verified", "stale"]):
@@ -461,11 +470,44 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         session.flush()
         return _link_out(row, build_projection(session, project.id).store)
 
+    # ---- coverage / quality / consistency
+    @app.get("/api/projects/{project_id}/coverage", response_model=s.CoverageOut, tags=["assurance"])
+    def coverage(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        return coverage_report(_require_ingested(session, project).store).as_dict()
+
+    @app.get("/api/projects/{project_id}/quality", response_model=list[s.QualityOut], tags=["assurance"])
+    def quality_list(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        _require_ingested(session, project)
+        current = {(r.requirement_id, r.version): r for r in repo_db.requirement_rows(session, project.id, current_only=True)}
+        rows = session.scalars(select(QualityAssessmentRow).where(QualityAssessmentRow.project_id == project.id))
+        out = []
+        for q in rows:
+            req = current.get((q.requirement_id, q.version))
+            if req is None:
+                continue                       # assessments of superseded versions are kept but not listed
+            out.append(s.QualityOut(requirement_id=q.requirement_id, version=q.version, statement=req.statement,
+                                    score=q.score, issues=[s.QualityIssueOut(**i) for i in q.issues or []],
+                                    questions=q.questions or [], suggested_rewrite=q.suggested_rewrite,
+                                    sources=q.sources or [], is_current=True))
+        return sorted(out, key=lambda x: (x.score, x.requirement_id))
+
+    @app.get("/api/projects/{project_id}/consistency", response_model=s.ConsistencyOut, tags=["assurance"])
+    def consistency(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        _require_ingested(session, project)
+        rows = session.scalars(select(FindingRow).where(
+            FindingRow.project_id == project.id, FindingRow.active.is_(True),
+            FindingRow.kind.in_(["contradiction", "unit-ambiguity"])).order_by(FindingRow.id)).all()
+        conv = lambda r: s.FindingOut(id=r.id, finding_id=r.finding_id, kind=r.kind, message=r.message,  # noqa: E731
+                                      severity=r.severity, artifact_ids=r.artifact_ids or [], evidence=r.evidence,
+                                      status=r.status)
+        return s.ConsistencyOut(contradictions=[conv(r) for r in rows if r.kind == "contradiction"],
+                                unit_ambiguities=[conv(r) for r in rows if r.kind == "unit-ambiguity"],
+                                unit_convention="1 MB = 1,048,576 bytes (binary). Sizes matching only the decimal "
+                                                "reading (1,000,000 bytes) are reported as unit ambiguities.")
+
     # ---- findings / audit
     @app.get("/api/projects/{project_id}/findings", response_model=list[s.FindingOut], tags=["assurance"])
     def list_findings(project: Project = Depends(get_project), session: Session = Depends(get_session)):
-        from hve_assurance.db.models import FindingRow
-
         rows = session.scalars(select(FindingRow).where(FindingRow.project_id == project.id,
                                                         FindingRow.active.is_(True)).order_by(FindingRow.id))
         return [s.FindingOut(id=r.id, finding_id=r.finding_id, kind=r.kind, message=r.message, severity=r.severity,

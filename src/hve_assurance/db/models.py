@@ -166,6 +166,26 @@ class FindingRow(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class QualityAssessmentRow(Base):
+    """Advisory quality review of one requirement version (spec Feature 4). Rule and AI issues are labelled."""
+
+    __tablename__ = "quality_assessments"
+    __table_args__ = (UniqueConstraint("project_id", "requirement_id", "version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    requirement_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(80))
+    score: Mapped[int] = mapped_column(Integer)
+    issues: Mapped[list] = mapped_column(JSONType, default=list)
+    questions: Mapped[list] = mapped_column(JSONType, default=list)
+    suggested_rewrite: Mapped[str | None] = mapped_column(Text)
+    sources: Mapped[list] = mapped_column(JSONType, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
 

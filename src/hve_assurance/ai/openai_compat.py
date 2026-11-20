@@ -1,0 +1,178 @@
+"""LLM provider for OpenAI-compatible chat APIs: Groq now, Azure OpenAI later (same code path).
+
+Structured-output fallback chain (plan item #10):
+1. ``response_format`` json_schema with ``strict: true`` (schema made strict by ``schema_adapter``).
+2. If the API rejects structured outputs for this model -> JSON object mode with the schema in the prompt.
+3. If the JSON does not validate against the pydantic model -> retry once with the validation error appended.
+4. Still invalid -> record a warning and return nothing. Results are never invented.
+
+Every successful answer is still only a proposal: ``ai.extraction`` / ``ai.linking`` verify it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from typing import Any, TypeVar
+
+import openai
+from pydantic import BaseModel, ValidationError
+
+from hve_assurance.ai import prompts
+from hve_assurance.ai.schema_adapter import response_format, to_strict
+from hve_assurance.ai.schemas import (
+    CandidateCriterion,
+    CandidateLink,
+    CriteriaOutput,
+    ExtractionOutput,
+    LinkOutput,
+    LinkText,
+    QualityOutput,
+    QualityReview,
+)
+from hve_assurance.ingest.brd_parser import BRDDocument
+
+log = logging.getLogger("hve_assurance.llm")
+T = TypeVar("T", bound=BaseModel)
+MAX_DOC_CHARS = 14_000
+LINK_BATCH = 30
+RATE_LIMIT_RETRIES = 2
+
+
+class OpenAICompatibleProvider:
+    link_source = "semantic"
+
+    def __init__(self, client: Any, model: str, name: str):
+        self.client = client
+        self.model = model
+        self.name = name
+        self.warnings: list[str] = []
+        self.calls = 0
+        self._structured_supported = True
+
+    # ------------------------------------------------------------------ transport
+    def _create(self, messages: list[dict], fmt: dict) -> str:
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                self.calls += 1
+                resp = self.client.chat.completions.create(model=self.model, messages=messages, temperature=0,
+                                                           response_format=fmt)
+                return resp.choices[0].message.content or ""
+            except openai.RateLimitError as exc:
+                if attempt == RATE_LIMIT_RETRIES:
+                    raise
+                wait = _retry_after(exc)
+                log.warning("%s rate limited; retrying in %.1fs", self.name, wait)
+                time.sleep(wait)
+        raise RuntimeError("unreachable")
+
+    def structured(self, model: type[T], user: str, task: str) -> T | None:
+        """Ask for ``model``-shaped JSON using the fallback chain. Returns None on failure."""
+        messages = [{"role": "system", "content": prompts.SYSTEM_BASE}, {"role": "user", "content": user}]
+        try:
+            raw = self._call_structured(model, messages)
+        except openai.APIStatusError as exc:
+            self.warnings.append(f"{self.name} {task}: API error {exc.status_code}: {_short(exc)}")
+            return None
+        except openai.APIConnectionError as exc:
+            self.warnings.append(f"{self.name} {task}: connection failed: {_short(exc)}")
+            return None
+        for attempt in (1, 2):
+            try:
+                return model.model_validate(json.loads(raw))
+            except (json.JSONDecodeError, ValidationError) as exc:
+                if attempt == 2:
+                    self.warnings.append(f"{self.name} {task}: invalid JSON after retry: {_short(exc)}")
+                    return None
+                retry = messages + [{"role": "assistant", "content": raw[:4000]},
+                                    {"role": "user", "content": f"The JSON was invalid: {_short(exc)}. "
+                                                                "Return corrected JSON only, matching the schema."}]
+                try:
+                    raw = self._call_structured(model, retry)
+                except openai.APIError as exc2:
+                    self.warnings.append(f"{self.name} {task}: retry failed: {_short(exc2)}")
+                    return None
+        return None
+
+    def _call_structured(self, model: type[BaseModel], messages: list[dict]) -> str:
+        if self._structured_supported:
+            try:
+                return self._create(messages, response_format(model))
+            except openai.BadRequestError as exc:
+                text = _short(exc).lower()
+                if any(k in text for k in ("response_format", "json_schema", "structured", "not supported", "strict")):
+                    log.warning("%s: structured outputs rejected (%s); falling back to JSON mode", self.name, text)
+                    self._structured_supported = False
+                elif "does not match the expected schema" in text:
+                    return "{}"          # best-effort mismatch -> validation retry path
+                else:
+                    raise
+        schema = json.dumps(to_strict(model))
+        json_messages = [messages[0], *messages[1:-1],
+                         {"role": "user", "content": f"{messages[-1]['content']}\n\nRespond with a JSON object "
+                                                     f"that validates against this JSON Schema:\n{schema}"}]
+        return self._create(json_messages, {"type": "json_object"})
+
+    # ------------------------------------------------------------------ provider protocol
+    def extract_requirements(self, document: BRDDocument) -> ExtractionOutput:
+        text = document.text
+        if len(text) > MAX_DOC_CHARS:
+            self.warnings.append(f"{self.name}: {document.path} truncated to {MAX_DOC_CHARS} characters for extraction")
+            text = text[:MAX_DOC_CHARS]
+        out = self.structured(ExtractionOutput, prompts.EXTRACT.format(path=document.path, text=text),
+                              f"extraction of {document.path}")
+        return out or ExtractionOutput()
+
+    def generate_criteria(self, statement: str, req_type: str) -> list[CandidateCriterion]:
+        out = self.structured(CriteriaOutput, prompts.GENERATE_CRITERIA.format(statement=statement, req_type=req_type),
+                              "criteria generation")
+        return out.criteria if out else []
+
+    def recommend_links(self, sources: list[LinkText], targets: list[LinkText], purpose: str) -> list[CandidateLink]:
+        if not sources or not targets:
+            return []
+        target_text = "\n".join(f"- {t.id}: {t.text}" for t in targets)
+        results: list[CandidateLink] = []
+        for i in range(0, len(sources), LINK_BATCH):
+            batch = sources[i:i + LINK_BATCH]
+            src_text = "\n".join(f"- {s.id}: {s.text}" for s in batch)
+            out = self.structured(LinkOutput, prompts.RECOMMEND_LINKS.format(purpose=purpose, sources=src_text,
+                                                                             targets=target_text),
+                                  f"link recommendation ({purpose})")
+            if out:
+                seen = set()
+                for link in out.links:            # at most one target per source, as instructed
+                    if link.source_id not in seen:
+                        seen.add(link.source_id)
+                        results.append(link)
+        return results
+
+    def assess_quality(self, items: list[LinkText]) -> list[QualityReview]:
+        if not items:
+            return []
+        out = self.structured(QualityOutput, prompts.QUALITY.format(
+            items="\n".join(f"- {i.id}: {i.text}" for i in items)), "quality review")
+        return out.reviews if out else []
+
+
+def _retry_after(exc: Exception) -> float:
+    try:
+        return min(20.0, float(exc.response.headers.get("retry-after", "2")))  # type: ignore[attr-defined]
+    except Exception:
+        return 2.0
+
+
+def _short(exc: Exception) -> str:
+    return str(exc).replace("\n", " ")[:300]
+
+
+def groq_provider(api_key: str, model: str, base_url: str) -> OpenAICompatibleProvider:
+    client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=90.0, max_retries=1)
+    return OpenAICompatibleProvider(client, model, name="groq")
+
+
+def azure_provider(endpoint: str, api_key: str, deployment: str, api_version: str) -> OpenAICompatibleProvider:
+    client = openai.AzureOpenAI(azure_endpoint=endpoint, api_key=api_key, api_version=api_version, timeout=90.0,
+                                max_retries=1)
+    return OpenAICompatibleProvider(client, deployment, name="azure")

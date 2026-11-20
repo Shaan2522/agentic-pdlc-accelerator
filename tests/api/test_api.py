@@ -257,3 +257,52 @@ def test_postgres_migration_sql_renders_offline(capsys):
     ddl = capsys.readouterr().out
     assert "CREATE TABLE requirement_versions" in ddl and "JSONB" in ddl
     assert "CREATE TABLE audit_log" in ddl
+
+
+# ---------------------------------------------------------------------------- step 5 endpoints
+
+
+def test_consistency_endpoint_reports_seeded_contradictions(ingested, ground_truth):
+    c = ingested.get(f"{P}/consistency").json()
+    pairs = {(f["artifact_ids"][0], f["artifact_ids"][1]) for f in c["contradictions"]}
+    assert pairs == {(i["requirement"], i["artifact"]) for i in ground_truth["inconsistencies"]}
+    assert [f["artifact_ids"][1] for f in c["unit_ambiguities"]] == ["frontend/upload_form.js"]
+    assert "1,048,576" in c["unit_convention"]
+    rtm = {r["requirement_id"]: r for r in ingested.get(f"{P}/requirements").json()}
+    assert rtm["REQ-014"]["assurance_status"] == "red"            # unresolved contradiction -> red
+
+
+def test_coverage_endpoint(ingested, ground_truth):
+    cov = ingested.get(f"{P}/coverage").json()
+    assert cov["criteria_total"] == 16 and cov["criteria_with_tests"] == 11
+    assert cov["criterion_coverage"] == pytest.approx(11 / 16)
+    assert cov["orphan_tests"] == ground_truth["orphan_tests"]
+    by_id = {r["requirement_id"]: r for r in cov["requirements"]}
+    assert set(by_id["REQ-014"]["kinds"]) == {"positive", "negative", "boundary"}
+
+
+def test_quality_endpoint(ingested):
+    q = ingested.get(f"{P}/quality").json()
+    assert q[0]["requirement_id"] == "REQ-017"                    # sorted worst first
+    rules = {i["rule"] for i in q[0]["issues"]}
+    assert {"vague-term", "missing-threshold"} <= rules
+    assert all(i["source"] == "rule" for x in q for i in x["issues"])
+    assert len(q) == 10
+
+
+def test_ingest_with_unconfigured_provider_is_rejected(client, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    import hve_assurance.config as cfg
+    monkeypatch.setattr(cfg, "load_dotenv", lambda *a, **k: None)
+    r = client.post(f"{P}/runs", json={"provider": "groq"})
+    assert r.status_code == 422 and "GROQ_API_KEY" in r.json()["detail"]
+    assert "groq" not in client.get("/api/health").json()["available_providers"]
+
+
+def test_criterion_status_reflects_its_own_evidence(ingested):
+    det = ingested.get(f"{P}/requirements/REQ-014").json()
+    assert det["requirement"]["assurance_status"] == "red"          # contradictions are requirement-level
+    by_id = {c["criterion_id"]: c for c in det["criteria"]}
+    assert by_id["AC-014-03"]["status"] == "green" and by_id["AC-014-03"]["reasons"] == []   # verified + passing
+    assert by_id["AC-014-02"]["status"] == "amber"                  # only a proposed (rule) test link
+    assert not any("contradiction" in r for c in det["criteria"] for r in c["reasons"])

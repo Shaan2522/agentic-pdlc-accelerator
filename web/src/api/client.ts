@@ -20,6 +20,10 @@ export type Link = S["LinkOut"];
 export type LinkDecision = S["LinkDecision"];
 export type Finding = S["FindingOut"];
 export type Audit = S["AuditOut"];
+export type Coverage = S["CoverageOut"];
+export type RequirementCoverage = S["RequirementCoverageOut"];
+export type Quality = S["QualityOut"];
+export type Consistency = S["ConsistencyOut"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -50,8 +54,8 @@ const p = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}
 export const api = {
   health: () => request<Health>("/api/health"),
   projects: () => request<Project[]>("/api/projects"),
-  ingest: (projectId: string) =>
-    request<Run>(`${p(projectId)}/runs`, { method: "POST", body: JSON.stringify({}) }),
+  ingest: (projectId: string, provider?: string) =>
+    request<Run>(`${p(projectId)}/runs`, { method: "POST", body: JSON.stringify(provider ? { provider } : {}) }),
   runs: (projectId: string) => request<Run[]>(`${p(projectId)}/runs`),
   dashboard: (projectId: string) => request<Dashboard>(`${p(projectId)}/dashboard`),
   requirements: (projectId: string) => request<RequirementItem[]>(`${p(projectId)}/requirements`),
@@ -75,4 +79,7 @@ export const api = {
     request<Link>(`${p(projectId)}/links/${linkId}`, { method: "PATCH", body: JSON.stringify(body) }),
   findings: (projectId: string) => request<Finding[]>(`${p(projectId)}/findings`),
   audit: (projectId: string) => request<Audit[]>(`${p(projectId)}/audit`),
+  coverage: (projectId: string) => request<Coverage>(`${p(projectId)}/coverage`),
+  quality: (projectId: string) => request<Quality[]>(`${p(projectId)}/quality`),
+  consistency: (projectId: string) => request<Consistency>(`${p(projectId)}/consistency`),
 };

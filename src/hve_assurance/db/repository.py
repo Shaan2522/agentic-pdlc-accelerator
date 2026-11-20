@@ -24,6 +24,7 @@ from hve_assurance.db.models import (
     CriterionRow,
     FindingRow,
     Project,
+    QualityAssessmentRow,
     RequirementVersionRow,
     Run,
     SourceDocument,
@@ -236,6 +237,21 @@ def persist_findings(session: Session, project_id: str, run_id: int, findings: l
     for fid, row in existing.items():
         if fid not in produced:
             row.active = False
+
+
+def persist_quality(session: Session, project_id: str, run_id: int, results: list) -> None:
+    """Upsert one advisory assessment per requirement version (latest run wins)."""
+    existing = {(r.requirement_id, r.version): r for r in session.scalars(
+        select(QualityAssessmentRow).where(QualityAssessmentRow.project_id == project_id))}
+    for q in results:
+        row = existing.get((q.requirement_id, q.version))
+        if row is None:
+            row = QualityAssessmentRow(project_id=project_id, requirement_id=q.requirement_id, version=q.version)
+            session.add(row)
+        row.run_id, row.content_hash, row.score = run_id, q.content_hash, q.score
+        row.issues = [vars(i) for i in q.issues]
+        row.questions, row.suggested_rewrite, row.sources = list(q.questions), q.suggested_rewrite, list(q.sources)
+        row.created_at = utcnow()
 
 
 def finish_run(run: Run, summary: dict, status: str = "completed") -> None:

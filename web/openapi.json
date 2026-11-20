@@ -655,6 +655,136 @@
         }
       }
     },
+    "/api/projects/{project_id}/coverage": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Coverage",
+        "operationId": "coverage_api_projects__project_id__coverage_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/quality": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Quality List",
+        "operationId": "quality_list_api_projects__project_id__quality_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QualityOut"
+                  },
+                  "title": "Response Quality List Api Projects  Project Id  Quality Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/consistency": {
+      "get": {
+        "tags": [
+          "assurance"
+        ],
+        "summary": "Consistency",
+        "operationId": "consistency_api_projects__project_id__consistency_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsistencyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/findings": {
       "get": {
         "tags": [
@@ -838,6 +968,35 @@
         ],
         "title": "AuditOut"
       },
+      "ConsistencyOut": {
+        "properties": {
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "unit_ambiguities": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Unit Ambiguities"
+          },
+          "unit_convention": {
+            "type": "string",
+            "title": "Unit Convention"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contradictions",
+          "unit_ambiguities",
+          "unit_convention"
+        ],
+        "title": "ConsistencyOut"
+      },
       "CountBy": {
         "properties": {
           "green": {
@@ -858,6 +1017,60 @@
         },
         "type": "object",
         "title": "CountBy"
+      },
+      "CoverageOut": {
+        "properties": {
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementCoverageOut"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "criteria_total": {
+            "type": "integer",
+            "title": "Criteria Total"
+          },
+          "criteria_with_tests": {
+            "type": "integer",
+            "title": "Criteria With Tests"
+          },
+          "criteria_passing": {
+            "type": "integer",
+            "title": "Criteria Passing"
+          },
+          "criterion_coverage": {
+            "type": "number",
+            "title": "Criterion Coverage"
+          },
+          "passing_coverage": {
+            "type": "number",
+            "title": "Passing Coverage"
+          },
+          "tests_total": {
+            "type": "integer",
+            "title": "Tests Total"
+          },
+          "orphan_tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Orphan Tests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirements",
+          "criteria_total",
+          "criteria_with_tests",
+          "criteria_passing",
+          "criterion_coverage",
+          "passing_coverage",
+          "tests_total",
+          "orphan_tests"
+        ],
+        "title": "CoverageOut"
       },
       "CriterionDetail": {
         "properties": {
@@ -1034,6 +1247,29 @@
           "hve_tasks": {
             "type": "integer",
             "title": "Hve Tasks"
+          },
+          "contradictions": {
+            "type": "integer",
+            "title": "Contradictions"
+          },
+          "unit_ambiguities": {
+            "type": "integer",
+            "title": "Unit Ambiguities"
+          },
+          "quality_average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Average"
+          },
+          "quality_flagged": {
+            "type": "integer",
+            "title": "Quality Flagged"
           }
         },
         "type": "object",
@@ -1057,7 +1293,11 @@
           "links_by_status",
           "links_by_type",
           "findings_by_severity",
-          "hve_tasks"
+          "hve_tasks",
+          "contradictions",
+          "unit_ambiguities",
+          "quality_average",
+          "quality_flagged"
         ],
         "title": "Dashboard"
       },
@@ -1316,6 +1556,13 @@
             "type": "string",
             "title": "Llm Provider"
           },
+          "available_providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Providers"
+          },
           "graph_backend": {
             "type": "string",
             "title": "Graph Backend"
@@ -1332,6 +1579,7 @@
           "database_ok",
           "database_fallback",
           "llm_provider",
+          "available_providers",
           "graph_backend",
           "version"
         ],
@@ -1345,6 +1593,7 @@
                 "type": "string",
                 "enum": [
                   "offline",
+                  "groq",
                   "azure"
                 ]
               },
@@ -1357,6 +1606,46 @@
         },
         "type": "object",
         "title": "IngestRequest"
+      },
+      "KindCoverageOut": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "tested": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tested"
+          },
+          "passing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passing"
+          },
+          "tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria",
+          "tested",
+          "passing",
+          "tests"
+        ],
+        "title": "KindCoverageOut"
       },
       "LinkDecision": {
         "properties": {
@@ -1673,6 +1962,115 @@
         ],
         "title": "ProjectOut"
       },
+      "QualityIssueOut": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "severity",
+          "message",
+          "evidence",
+          "source"
+        ],
+        "title": "QualityIssueOut"
+      },
+      "QualityOut": {
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/QualityIssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "suggested_rewrite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Rewrite"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement_id",
+          "version",
+          "statement",
+          "score",
+          "issues",
+          "questions",
+          "suggested_rewrite",
+          "sources",
+          "is_current"
+        ],
+        "title": "QualityOut"
+      },
       "RTMRowOut": {
         "properties": {
           "requirement_id": {
@@ -1742,6 +2140,14 @@
           "reasons": {
             "type": "string",
             "title": "Reasons"
+          },
+          "criterion_status": {
+            "type": "string",
+            "title": "Criterion Status"
+          },
+          "criterion_reasons": {
+            "type": "string",
+            "title": "Criterion Reasons"
           }
         },
         "type": "object",
@@ -1762,9 +2168,75 @@
           "review_evidence",
           "link_status",
           "assurance_status",
-          "reasons"
+          "reasons",
+          "criterion_status",
+          "criterion_reasons"
         ],
         "title": "RTMRowOut"
+      },
+      "RequirementCoverageOut": {
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "req_type": {
+            "type": "string",
+            "title": "Req Type"
+          },
+          "has_threshold": {
+            "type": "boolean",
+            "title": "Has Threshold"
+          },
+          "criteria_total": {
+            "type": "integer",
+            "title": "Criteria Total"
+          },
+          "criteria_with_tests": {
+            "type": "integer",
+            "title": "Criteria With Tests"
+          },
+          "criteria_passing": {
+            "type": "integer",
+            "title": "Criteria Passing"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/KindCoverageOut"
+            },
+            "type": "object",
+            "title": "Kinds"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement_id",
+          "version",
+          "statement",
+          "req_type",
+          "has_threshold",
+          "criteria_total",
+          "criteria_with_tests",
+          "criteria_passing",
+          "kinds",
+          "gaps"
+        ],
+        "title": "RequirementCoverageOut"
       },
       "RequirementDetail": {
         "properties": {

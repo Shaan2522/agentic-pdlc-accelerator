@@ -193,6 +193,57 @@ export interface paths {
         patch: operations["decide_link_api_projects__project_id__links__link_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage */
+        get: operations["coverage_api_projects__project_id__coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quality List */
+        get: operations["quality_list_api_projects__project_id__quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/consistency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consistency */
+        get: operations["consistency_api_projects__project_id__consistency_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/findings": {
         parameters: {
             query?: never;
@@ -256,6 +307,15 @@ export interface components {
             /** Comment */
             comment: string | null;
         };
+        /** ConsistencyOut */
+        ConsistencyOut: {
+            /** Contradictions */
+            contradictions: components["schemas"]["FindingOut"][];
+            /** Unit Ambiguities */
+            unit_ambiguities: components["schemas"]["FindingOut"][];
+            /** Unit Convention */
+            unit_convention: string;
+        };
         /** CountBy */
         CountBy: {
             /**
@@ -273,6 +333,25 @@ export interface components {
              * @default 0
              */
             red: number;
+        };
+        /** CoverageOut */
+        CoverageOut: {
+            /** Requirements */
+            requirements: components["schemas"]["RequirementCoverageOut"][];
+            /** Criteria Total */
+            criteria_total: number;
+            /** Criteria With Tests */
+            criteria_with_tests: number;
+            /** Criteria Passing */
+            criteria_passing: number;
+            /** Criterion Coverage */
+            criterion_coverage: number;
+            /** Passing Coverage */
+            passing_coverage: number;
+            /** Tests Total */
+            tests_total: number;
+            /** Orphan Tests */
+            orphan_tests: string[];
         };
         /** CriterionDetail */
         CriterionDetail: {
@@ -343,6 +422,14 @@ export interface components {
             };
             /** Hve Tasks */
             hve_tasks: number;
+            /** Contradictions */
+            contradictions: number;
+            /** Unit Ambiguities */
+            unit_ambiguities: number;
+            /** Quality Average */
+            quality_average: number | null;
+            /** Quality Flagged */
+            quality_flagged: number;
         };
         /** FileEvidence */
         FileEvidence: {
@@ -431,6 +518,8 @@ export interface components {
             database_fallback: boolean;
             /** Llm Provider */
             llm_provider: string;
+            /** Available Providers */
+            available_providers: string[];
             /** Graph Backend */
             graph_backend: string;
             /** Version */
@@ -439,7 +528,18 @@ export interface components {
         /** IngestRequest */
         IngestRequest: {
             /** Provider */
-            provider?: ("offline" | "azure") | null;
+            provider?: ("offline" | "groq" | "azure") | null;
+        };
+        /** KindCoverageOut */
+        KindCoverageOut: {
+            /** Criteria */
+            criteria: string[];
+            /** Tested */
+            tested: string[];
+            /** Passing */
+            passing: string[];
+            /** Tests */
+            tests: string[];
         };
         /** LinkDecision */
         LinkDecision: {
@@ -532,6 +632,40 @@ export interface components {
             repo_path: string | null;
             last_run?: components["schemas"]["RunOut"] | null;
         };
+        /** QualityIssueOut */
+        QualityIssueOut: {
+            /** Rule */
+            rule: string;
+            /** Severity */
+            severity: string;
+            /** Message */
+            message: string;
+            /** Evidence */
+            evidence: string | null;
+            /** Source */
+            source: string;
+        };
+        /** QualityOut */
+        QualityOut: {
+            /** Requirement Id */
+            requirement_id: string;
+            /** Version */
+            version: number;
+            /** Statement */
+            statement: string;
+            /** Score */
+            score: number;
+            /** Issues */
+            issues: components["schemas"]["QualityIssueOut"][];
+            /** Questions */
+            questions: string[];
+            /** Suggested Rewrite */
+            suggested_rewrite: string | null;
+            /** Sources */
+            sources: string[];
+            /** Is Current */
+            is_current: boolean;
+        };
         /** RTMRowOut */
         RTMRowOut: {
             /** Requirement Id */
@@ -568,6 +702,35 @@ export interface components {
             assurance_status: string;
             /** Reasons */
             reasons: string;
+            /** Criterion Status */
+            criterion_status: string;
+            /** Criterion Reasons */
+            criterion_reasons: string;
+        };
+        /** RequirementCoverageOut */
+        RequirementCoverageOut: {
+            /** Requirement Id */
+            requirement_id: string;
+            /** Version */
+            version: number;
+            /** Statement */
+            statement: string;
+            /** Req Type */
+            req_type: string;
+            /** Has Threshold */
+            has_threshold: boolean;
+            /** Criteria Total */
+            criteria_total: number;
+            /** Criteria With Tests */
+            criteria_with_tests: number;
+            /** Criteria Passing */
+            criteria_passing: number;
+            /** Kinds */
+            kinds: {
+                [key: string]: components["schemas"]["KindCoverageOut"];
+            };
+            /** Gaps */
+            gaps: string[];
         };
         /** RequirementDetail */
         RequirementDetail: {
@@ -1147,6 +1310,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_api_projects__project_id__coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quality_list_api_projects__project_id__quality_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consistency_api_projects__project_id__consistency_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsistencyOut"];
                 };
             };
             /** @description Validation Error */

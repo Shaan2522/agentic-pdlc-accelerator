@@ -1,3 +1,4 @@
+import { ArrowCounterClockwise, Check, LockSimple, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Link as TraceLink, type LinkDecision } from "../api/client";
@@ -30,14 +31,14 @@ export default function Links() {
         actions={
           <>
             <label className="flex items-center gap-2 text-sm">
-              <span className="text-slate-500">Reviewer</span>
+              <span className="text-muted-foreground">Reviewer</span>
               <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="your name"
-                className="w-36 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                className="w-36 field" />
             </label>
-            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700" role="tablist">
+            <div className="inline-flex rounded-lg border border-border p-0.5" role="tablist">
               {(["review", "all"] as const).map((v) => (
                 <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                  className={`rounded-md px-3 py-1 text-sm ${view === v ? "bg-brand-600 text-white" : "text-slate-600 dark:text-slate-300"}`}>
+                  className={`rounded-md px-3 py-1 text-sm ${view === v ? "bg-brand-600 text-white" : "text-muted-foreground"}`}>
                   {v === "review" ? "Needs review" : "All links"}
                 </button>
               ))}
@@ -61,7 +62,7 @@ export default function Links() {
             ))}
           </tbody>
         </table>
-        {q.data?.length === 0 && <p className="p-4 text-sm text-slate-500">Nothing to review.</p>}
+        {q.data?.length === 0 && <p className="p-4 text-sm text-muted-foreground">Nothing to review.</p>}
       </div>
     </QueryState>
   );
@@ -71,24 +72,24 @@ function Row({ l, disabled, onDecide }: { l: TraceLink; disabled: boolean; onDec
   const reviewable = l.status !== "verified";
   return (
     <tr>
-      <td className="min-w-40"><div className="text-[10px] uppercase text-slate-400">{l.src_label}</div><div className="font-mono text-xs">{l.src_title}</div></td>
+      <td className="min-w-40"><div className="text-[10px] uppercase text-muted-foreground">{l.src_label}</div><div className="font-mono text-xs">{l.src_title}</div></td>
       <td className="font-mono text-[11px]">{l.rel_type}</td>
-      <td className="min-w-40"><div className="text-[10px] uppercase text-slate-400">{l.dst_label}</div><div className="font-mono text-xs">{l.dst_title}</div></td>
+      <td className="min-w-40"><div className="text-[10px] uppercase text-muted-foreground">{l.dst_label}</div><div className="font-mono text-xs">{l.dst_title}</div></td>
       <td className="whitespace-nowrap">
         <LinkBadge status={l.status} source={l.link_source} />
-        <div className="mt-1 text-[11px] text-slate-500">conf {l.confidence.toFixed(2)}</div>
-        {l.decided_by && <div className="text-[11px] text-slate-500">by {l.decided_by}</div>}
+        <div className="mt-1 text-[11px] text-muted-foreground">conf {l.confidence.toFixed(2)}</div>
+        {l.decided_by && <div className="text-[11px] text-muted-foreground">by {l.decided_by}</div>}
       </td>
-      <td className="max-w-sm text-xs text-slate-600 dark:text-slate-400">{l.evidence}</td>
+      <td className="max-w-sm text-xs text-muted-foreground">{l.evidence}</td>
       <td className="whitespace-nowrap">
         {reviewable ? (
           <div className="flex gap-1.5">
-            {l.status !== "confirmed" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("confirm")}>✓ Confirm</button>}
-            {l.status !== "rejected" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reject")}>✗ Reject</button>}
-            {l.human_decision && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reset")}>↺ Reset</button>}
+            {l.status !== "confirmed" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("confirm")}><Check size={14} weight="bold" aria-hidden /> Confirm</button>}
+            {l.status !== "rejected" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reject")}><X size={14} weight="bold" aria-hidden /> Reject</button>}
+            {l.human_decision && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reset")}><ArrowCounterClockwise size={14} aria-hidden /> Reset</button>}
           </div>
         ) : (
-          <span className="text-[11px] text-slate-400">evidence-backed</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><LockSimple size={12} aria-hidden /> evidence-backed</span>
         )}
       </td>
     </tr>

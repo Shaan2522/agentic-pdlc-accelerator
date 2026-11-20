@@ -16,7 +16,7 @@ from hve_assurance.db.models import Project, Run
 from hve_assurance.graph.memory_store import MemoryGraphStore
 from hve_assurance.ids import finding_id
 from hve_assurance.models import Finding, Severity
-from hve_assurance.pipeline import ingest_and_extract, ingest_repository, resolve_repo
+from hve_assurance.pipeline import analyse, ingest_and_extract, ingest_repository, resolve_repo
 
 DEFAULT_PROJECT = {"id": "KYC-POC", "name": "KYC document upload (synthetic PoC)",
                    "dataset_path": "data/kyc_poc", "repo_path": None}
@@ -60,15 +60,19 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
                                     severity=Severity.MEDIUM, artifact_ids=[rid]))
 
     ingest_repository(run, repo, provider, scratch, project.id)
+    analyse(run, provider)
     repo_db.persist_artifacts(session, project.id, run_row.id, {
         "hve_task": run.hve.tasks, "plan_step": run.hve.steps, "review_finding": run.hve.review_findings,
         "code": run.scan.code, "test_case": run.scan.tests, "test_execution": run.executions})
     repo_db.persist_links(session, project.id, run.linking.links)
     repo_db.persist_findings(session, project.id, run_row.id, run.findings)
+    repo_db.persist_quality(session, project.id, run_row.id, run.quality)
     repo_db.finish_run(run_row, {
         "requirements": len(run.extraction.requirements), "new_versions": changed,
         "hve_tasks": len(run.hve.tasks), "tests": len(run.scan.tests), "executions": len(run.executions),
         "links": len(run.linking.links), "findings": len(run.findings), "git_commits": run.git_commits,
+        "contradictions": sum(1 for f in run.findings if f.kind == "contradiction"),
+        "llm_calls": getattr(provider, "calls", 0), "llm_warnings": len(getattr(provider, "warnings", [])),
         "repo": repo.relative_to(REPO_ROOT).as_posix() if repo and repo.is_relative_to(REPO_ROOT) else (str(repo) if repo else None)})
     session.flush()
     return run_row

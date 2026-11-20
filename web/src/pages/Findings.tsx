@@ -28,7 +28,7 @@ export function Findings() {
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="p-4 text-sm text-slate-500">No findings.</p>}
+        {rows.length === 0 && <p className="p-4 text-sm text-muted-foreground">No findings.</p>}
       </div>
     </QueryState>
   );
@@ -58,7 +58,7 @@ export function AuditLog() {
             ))}
           </tbody>
         </table>
-        {q.data?.length === 0 && <p className="p-4 text-sm text-slate-500">No actions recorded yet.</p>}
+        {q.data?.length === 0 && <p className="p-4 text-sm text-muted-foreground">No actions recorded yet.</p>}
       </div>
     </QueryState>
   );

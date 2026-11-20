@@ -1,3 +1,4 @@
+import { ArrowRight, CheckSquare, Code, ListChecks, Scales, ShieldCheck, UserCheck } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -26,13 +27,22 @@ export default function Dashboard() {
 
           <section aria-labelledby="sum" className="mb-6">
             <h2 id="sum" className="sr-only">Summary</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat label="Requirements" value={d.requirements_total}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+              <Stat icon={ListChecks} label="Requirements" value={d.requirements_total}
                 hint={`${d.requirements_with_provenance} with source passage · ${d.requirements_ai_proposed} AI-proposed`} />
-              <Stat label="Approved" value={`${d.requirements_approved} / ${d.requirements_total}`}
+              <Stat icon={UserCheck} label="Approved" value={`${d.requirements_approved} / ${d.requirements_total}`}
                 hint="Only a human approval counts" tone={d.requirements_approved === d.requirements_total ? "green" : "amber"} />
-              <Stat label="With implementation" value={d.requirements_with_implementation} hint={`${d.hve_tasks} HVE tasks linked`} />
-              <Stat label="Acceptance criteria" value={d.criteria_total} hint={`${d.criteria_generated} AI-generated, pending review`} />
+              <Stat icon={Code} label="With implementation" value={d.requirements_with_implementation} hint={`${d.hve_tasks} HVE tasks linked`} />
+              <Stat icon={CheckSquare} label="Acceptance criteria" value={d.criteria_total} hint={`${d.criteria_generated} AI-generated, pending review`} />
+              <Link to="/consistency" className="block h-full rounded-xl transition duration-200 hover:-translate-y-px hover:shadow-(--shadow-raised) [&>div]:h-full">
+                <Stat icon={Scales} label="Contradictions" value={d.contradictions} tone={d.contradictions ? "red" : "green"}
+                  hint={`${d.unit_ambiguities} unit ambiguit${d.unit_ambiguities === 1 ? "y" : "ies"}`} />
+              </Link>
+              <Link to="/quality" className="block h-full rounded-xl transition duration-200 hover:-translate-y-px hover:shadow-(--shadow-raised) [&>div]:h-full">
+                <Stat icon={ShieldCheck} label="Quality score" value={d.quality_average ?? "–"}
+                  tone={d.quality_average == null ? undefined : d.quality_average >= 85 ? "green" : "amber"}
+                  hint={`${d.quality_flagged} scoring below 85 · advisory`} />
+              </Link>
             </div>
           </section>
 
@@ -54,7 +64,7 @@ export default function Dashboard() {
                   </div>
                 ))}
               </dl>
-              <p className="mt-4 text-xs text-slate-500">
+              <p className="mt-4 text-xs text-muted-foreground">
                 Green needs an approved requirement, a verified implementation link and passing verified test evidence.
               </p>
             </section>
@@ -78,10 +88,10 @@ export default function Dashboard() {
                   <Row key={s} k={s} v={d.links_by_status[s] ?? 0} />
                 ))}
               </dl>
-              <Link to="/links" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline dark:text-sky-300">
-                Review {d.links_by_status.proposed ?? 0} proposed links →
+              <Link to="/links" className="mt-4 inline-block text-sm font-medium text-secondary hover:underline">
+                Review {d.links_by_status.proposed ?? 0} proposed links <ArrowRight size={14} aria-hidden className="inline" />
               </Link>
-              <h3 className="mt-5 text-xs font-semibold uppercase text-slate-500">Findings</h3>
+              <h3 className="mt-5 text-xs font-semibold uppercase text-muted-foreground">Findings</h3>
               <div className="mt-2 flex flex-wrap gap-2">
                 {Object.entries(d.findings_by_severity).map(([sev, n]) => (
                   <span key={sev} className="flex items-center gap-1 text-sm"><SeverityBadge severity={sev} /> {n}</span>
@@ -93,16 +103,16 @@ export default function Dashboard() {
           <section className="card overflow-hidden" aria-labelledby="rq">
             <div className="flex items-center justify-between px-5 py-3">
               <h2 id="rq" className="text-sm font-semibold">Requirements at a glance</h2>
-              <Link to="/rtm" className="text-sm text-brand-600 hover:underline dark:text-sky-300">Open matrix →</Link>
+              <Link to="/rtm" className="text-sm text-secondary hover:underline">Open matrix <ArrowRight size={14} aria-hidden className="inline" /></Link>
             </div>
             <div className="overflow-x-auto">
               <table className="table-base">
                 <thead><tr><th>Requirement</th><th>Status</th><th>Tests</th><th>Statement</th></tr></thead>
                 <tbody>
                   {reqs.data?.map((r) => (
-                    <tr key={r.requirement_id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <tr key={r.requirement_id} className="hover:bg-muted">
                       <td className="whitespace-nowrap font-mono text-xs">
-                        <Link to={`/requirements/${r.requirement_id}`} className="text-brand-600 hover:underline dark:text-sky-300">{r.requirement_id}</Link>
+                        <Link to={`/requirements/${r.requirement_id}`} className="text-secondary hover:underline">{r.requirement_id}</Link>
                       </td>
                       <td><StatusBadge status={r.assurance_status} /></td>
                       <td className="whitespace-nowrap tabular-nums">{r.criteria_passing}/{r.criteria_with_tests}/{r.criteria_total}</td>
@@ -112,7 +122,7 @@ export default function Dashboard() {
                 </tbody>
               </table>
             </div>
-            <p className="px-5 py-2 text-xs text-slate-500">Tests column: criteria passing / criteria with tests / criteria total.</p>
+            <p className="px-5 py-2 text-xs text-muted-foreground">Tests column: criteria passing / criteria with tests / criteria total.</p>
           </section>
         </>
       )}
@@ -123,7 +133,7 @@ export default function Dashboard() {
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex justify-between">
-      <dt className="text-slate-600 first-letter:uppercase dark:text-slate-300">{k}</dt>
+      <dt className="text-muted-foreground first-letter:uppercase">{k}</dt>
       <dd className="font-semibold tabular-nums">{v}</dd>
     </div>
   );
@@ -132,9 +142,9 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 function Issue({ title, items, tone }: { title: string; items: string[]; tone: "red" | "amber" }) {
   return (
     <div className="mt-4">
-      <h3 className="text-xs font-semibold uppercase text-slate-500">{title} ({items.length})</h3>
+      <h3 className="text-xs font-semibold uppercase text-muted-foreground">{title} ({items.length})</h3>
       {items.length === 0 ? (
-        <p className="mt-1 text-xs text-slate-400">None</p>
+        <p className="mt-1 text-xs text-muted-foreground">None</p>
       ) : (
         <ul className="mt-1 space-y-0.5">
           {items.map((i) => (

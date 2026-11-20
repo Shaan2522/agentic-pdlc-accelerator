@@ -26,6 +26,7 @@ from hve_assurance.ai.schemas import (
     CandidateRequirement,
     ExtractionOutput,
     LinkText,
+    QualityReview,
 )
 from hve_assurance.ids import EXPLICIT_AC_ID, EXPLICIT_REQ_ID
 from hve_assurance.ingest.brd_parser import Block, BRDDocument
@@ -39,7 +40,7 @@ NEGATIVE = re.compile(
     r"\b(reject\w*|den(y|ied)|invalid|never|without|unauthori[sz]ed|unauthenticated|infected|"
     r"fail\w*|error|blocked|4\d\d)\b", re.I)
 BOUNDARY = re.compile(
-    r"(or equal|<=|>=|\bwithin\b|\bat most\b|\bat least\b|\bmaximum\b|\bminimum\b|\bup to\b|\bexactly\b|\blimit\b)",
+    r"(or equal|<=|>=|\bwithin\b|\bat most\b|\bat least\b|\bmaximum\b|\bminimum\b|\bup to\b|\blimit\b)",
     re.I)
 THRESHOLD = re.compile(
     r"\b(\d+(?:\.\d+)?)\s*(kb|mb|gb|ms|milliseconds?|seconds?|minutes?|hours?|days?|years?|%)", re.I)
@@ -102,8 +103,13 @@ def classify_type(text: str) -> str:
     return "functional"
 
 
+# "accepted or rejected", "success or failure": the criterion covers every outcome, not a failure case
+EITHER_OUTCOME = re.compile(r"\b(accept\w*|succe\w*|pass\w*|valid)\s+(or|and)\s+(reject\w*|fail\w*|invalid)\b|"
+                            r"\b(reject\w*|fail\w*|invalid)\s+(or|and)\s+(accept\w*|succe\w*|pass\w*|valid)\b", re.I)
+
+
 def classify_kind(text: str) -> str:
-    if NEGATIVE.search(text):
+    if NEGATIVE.search(text) and not EITHER_OUTCOME.search(text):
         return "negative"
     if BOUNDARY.search(text):
         return "boundary"
@@ -113,6 +119,13 @@ def classify_kind(text: str) -> str:
 class OfflineProvider:
     name = "offline"
     link_source = "rule"
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+
+    def assess_quality(self, items: list[LinkText]) -> list[QualityReview]:
+        """No AI review offline; the deterministic rules in assurance.quality always run."""
+        return []
 
     # ------------------------------------------------------------------ link recommendation
     def recommend_links(self, sources: list[LinkText], targets: list[LinkText], purpose: str) -> list[CandidateLink]:

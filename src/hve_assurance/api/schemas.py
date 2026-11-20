@@ -13,6 +13,7 @@ class Health(BaseModel):
     database_ok: bool
     database_fallback: bool
     llm_provider: str
+    available_providers: list[str]
     graph_backend: str
     version: str
 
@@ -43,7 +44,7 @@ class RunOut(BaseModel):
 
 
 class IngestRequest(BaseModel):
-    provider: Literal["offline", "azure"] | None = None
+    provider: Literal["offline", "groq", "azure"] | None = None
 
 
 class LinkInfo(BaseModel):
@@ -84,6 +85,10 @@ class Dashboard(BaseModel):
     links_by_type: dict[str, int]
     findings_by_severity: dict[str, int]
     hve_tasks: int
+    contradictions: int
+    unit_ambiguities: int
+    quality_average: float | None
+    quality_flagged: int
 
 
 class RequirementListItem(BaseModel):
@@ -223,6 +228,8 @@ class RTMRowOut(BaseModel):
     link_status: str
     assurance_status: str
     reasons: str
+    criterion_status: str
+    criterion_reasons: str
 
 
 class GraphNode(BaseModel):
@@ -285,6 +292,63 @@ class AuditOut(BaseModel):
     before: dict | None
     after: dict | None
     comment: str | None
+
+
+class KindCoverageOut(BaseModel):
+    criteria: list[str]
+    tested: list[str]
+    passing: list[str]
+    tests: list[str]
+
+
+class RequirementCoverageOut(BaseModel):
+    requirement_id: str
+    version: int
+    statement: str
+    req_type: str
+    has_threshold: bool
+    criteria_total: int
+    criteria_with_tests: int
+    criteria_passing: int
+    kinds: dict[str, KindCoverageOut]
+    gaps: list[str]
+
+
+class CoverageOut(BaseModel):
+    requirements: list[RequirementCoverageOut]
+    criteria_total: int
+    criteria_with_tests: int
+    criteria_passing: int
+    criterion_coverage: float
+    passing_coverage: float
+    tests_total: int
+    orphan_tests: list[str]
+
+
+class QualityIssueOut(BaseModel):
+    rule: str
+    severity: str
+    message: str
+    evidence: str | None
+    source: str
+
+
+class QualityOut(BaseModel):
+    requirement_id: str
+    version: int
+    statement: str
+    score: int
+    issues: list[QualityIssueOut]
+    questions: list[str]
+    suggested_rewrite: str | None
+    sources: list[str]
+    is_current: bool
+
+
+class ConsistencyOut(BaseModel):
+    contradictions: list[FindingOut]
+    unit_ambiguities: list[FindingOut]
+    unit_convention: str
 
 
 ProjectOut.model_rebuild()

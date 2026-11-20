@@ -1,14 +1,52 @@
 @import "tailwindcss";
+@import "@fontsource-variable/lexend";
+@import "@fontsource-variable/source-sans-3";
 
-/* Design tokens. Status colours always appear with a text label, never colour alone. */
+/*
+ * Design system: design-system/hve-assurance/MASTER.md (UI UX Pro Max, 2026-11-20)
+ * Style: Minimalism & Swiss - dense dashboard. Trust navy + signature green + audit trail.
+ * Rules: status never by colour alone (icon + text), visible focus ring, 16px inputs,
+ * hover transitions 150-250ms, prefers-reduced-motion respected, SVG icons only (Phosphor).
+ */
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Source Sans 3 Variable", "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-heading: "Lexend Variable", "Lexend", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
-  --color-brand-50: #eff6ff;
-  --color-brand-100: #dbeafe;
-  --color-brand-500: #2563eb;
-  --color-brand-600: #1d4ed8;
-  --color-brand-900: #1e3a5f;
+
+  --color-primary: #1e3a5f;
+  --color-on-primary: #ffffff;
+  --color-secondary: #2563eb;
+  --color-on-secondary: #ffffff;
+  --color-accent: #16a34a;
+  --color-on-accent: #000000;
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-muted: #e9eef5;
+  --color-muted-foreground: #475569;
+  --color-border: #cbd5e1;
+  --color-destructive: #dc2626;
+  --color-ring: #1e3a5f;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-raised: 0 4px 6px rgb(15 23 42 / 0.08);
+  --shadow-overlay: 0 10px 15px rgb(15 23 42 / 0.1);
+}
+
+/* Dark mode: same roles, values tuned for contrast on dark surfaces. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #93c5fd;
+    --color-on-primary: #0b1220;
+    --color-secondary: #60a5fa;
+    --color-background: #0b1220;
+    --color-foreground: #e2e8f0;
+    --color-card: #111a2b;
+    --color-muted: #1e293b;
+    --color-muted-foreground: #94a3b8;
+    --color-border: #334155;
+    --color-ring: #93c5fd;
+  }
 }
 
 :root {
@@ -16,33 +54,71 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-background font-sans text-[15px] text-foreground antialiased;
+}
+
+h1, h2, h3, .font-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* Visible focus for every interactive element (never removed). */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button:not(:disabled), a[href], select, summary, [role="tab"] {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @utility card {
-  @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+  @apply rounded-xl border border-border bg-card shadow-(--shadow-card);
+}
+
+/* Clickable cards lift slightly; static cards do not move. */
+@utility card-link {
+  @apply card block transition duration-200 hover:-translate-y-px hover:border-secondary hover:shadow-(--shadow-raised);
 }
 
 @utility btn {
-  @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition
-    disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2
-    focus-visible:outline-brand-500;
+  @apply inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition duration-200
+    disabled:cursor-not-allowed disabled:opacity-50;
 }
+/* Primary call to action: signature green with dark text (contrast ~6.6:1). */
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white hover:bg-brand-500;
+  @apply btn bg-accent text-on-accent hover:brightness-95;
+}
+@utility btn-secondary {
+  @apply btn border-2 border-primary text-primary hover:bg-muted;
 }
 @utility btn-ghost {
-  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700
-    dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  @apply btn border border-border bg-card text-foreground hover:bg-muted;
+}
+
+@utility field {
+  @apply min-h-9 rounded-lg border border-border bg-card px-3 py-1.5 text-base text-foreground transition
+    duration-200 focus:border-primary;
 }
 
 .table-base {
   @apply w-full border-collapse text-left text-sm;
 }
 .table-base th {
-  @apply sticky top-0 z-10 border-b border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold uppercase
-    tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300;
+  @apply sticky top-0 z-10 border-b border-border bg-muted px-3 py-2 text-xs font-semibold uppercase tracking-wide
+    text-muted-foreground;
 }
 .table-base td {
-  @apply border-b border-slate-100 px-3 py-2 align-top dark:border-slate-800;
+  @apply border-b border-border/60 px-3 py-2 align-top;
+}
+.table-base tbody tr {
+  @apply transition-colors duration-150 hover:bg-muted/50;
 }

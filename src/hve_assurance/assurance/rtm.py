@@ -70,6 +70,8 @@ class RTMRow:
     link_status: str
     assurance_status: str
     reasons: str
+    criterion_status: str = "-"       # the criterion's own evidence only (excludes requirement-level issues)
+    criterion_reasons: str = ""
 
 
 @dataclass
@@ -212,7 +214,8 @@ def build_rtm(store: GraphStore, findings: Iterable[Finding] = ()) -> tuple[list
                 criterion_origin=ac.get("origin", "") if ac else "-",
                 hve_tasks=_join(t["key"] for _, t in tasks), code_evidence=_join(code), test_cases=_join(names),
                 latest_result=latest, review_evidence=_join(reviews), link_status=_weakest_link(link_statuses),
-                assurance_status=row_status.value, reasons=" | ".join(rr.all() + ar.all())))
+                assurance_status=row_status.value, reasons=" | ".join(rr.all() + ar.all()),
+                criterion_status=ar.status.value if ac else "-", criterion_reasons=" | ".join(ar.all())))
         summaries.append(RequirementSummary(
             requirement_id=rid, version=req["version"], statement=req["statement"], assurance_status=req_status,
             reasons=sorted(dict.fromkeys(rr.all() + [r for _, ar, *_ in ac_rows for r in ar.all()]),

@@ -1,3 +1,4 @@
+import { CheckCircle, XCircle } from "@phosphor-icons/react";
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
@@ -52,7 +53,7 @@ function layout(nodes: GraphNode[]): Node[] {
           label: (
             <div className="text-left leading-tight" title={n.subtitle ?? undefined}>
               <div className="text-[9px] font-bold tracking-wider opacity-60">{st.tag}</div>
-              <div className="truncate text-[12px] font-semibold">{n.label === "TestExecution" ? `${failed ? "✗" : "✓"} ${n.title}` : n.title}</div>
+              <div className="truncate text-[12px] font-semibold">{n.label === "TestExecution" ? (failed ? <><XCircle size={12} weight="fill" aria-hidden className="mr-0.5 inline align-[-1px]" />{n.title}</> : <><CheckCircle size={12} weight="fill" aria-hidden className="mr-0.5 inline align-[-1px]" />{n.title}</>) : n.title}</div>
               {n.subtitle && <div className="truncate text-[10px] opacity-70">{n.subtitle}</div>}
             </div>
           ),

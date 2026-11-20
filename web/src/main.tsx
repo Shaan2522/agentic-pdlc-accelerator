@@ -9,6 +9,9 @@ import { AuditLog, Findings } from "./pages/Findings";
 import Links from "./pages/Links";
 import Requirements from "./pages/Requirements";
 import RTM from "./pages/RTM";
+import Consistency from "./pages/Consistency";
+import Coverage from "./pages/Coverage";
+import Quality from "./pages/Quality";
 import { ProjectProvider } from "./project";
 import { Loading } from "./components/ui";
 
@@ -34,6 +37,9 @@ createRoot(document.getElementById("root")!).render(
               <Route path="rtm" element={<RTM />} />
               <Route path="graph" element={<GraphPage />} />
               <Route path="links" element={<Links />} />
+              <Route path="coverage" element={<Coverage />} />
+              <Route path="consistency" element={<Consistency />} />
+              <Route path="quality" element={<Quality />} />
               <Route path="findings" element={<Findings />} />
               <Route path="audit" element={<AuditLog />} />
               <Route path="*" element={<p className="text-sm text-slate-500">Page not found.</p>} />

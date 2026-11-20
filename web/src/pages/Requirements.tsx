@@ -30,11 +30,11 @@ export default function Requirements() {
           <>
             <input
               type="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)}
-              className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="w-48 field"
               aria-label="Search requirements"
             />
             <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status"
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+              className="field">
               <option value="all">All statuses</option>
               <option value="red">Red</option>
               <option value="amber">Amber</option>
@@ -46,23 +46,23 @@ export default function Requirements() {
       <div className="grid gap-3">
         {rows.map((r) => (
           <Link key={r.requirement_id} to={`/requirements/${r.requirement_id}`}
-            className="card block p-4 transition hover:border-brand-500 hover:shadow-md">
+            className="card-link p-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm font-semibold">{r.requirement_id}</span>
-              <span className="text-xs text-slate-500">v{r.version}{r.versions > 1 ? ` (${r.versions} versions)` : ""}</span>
+              <span className="text-xs text-muted-foreground">v{r.version}{r.versions > 1 ? ` (${r.versions} versions)` : ""}</span>
               <StatusBadge status={r.assurance_status} />
               <Pill>{r.req_type}</Pill>
               <Pill tone={r.classification === "ai-proposed" ? "violet" : "slate"}>{r.classification}</Pill>
               <Pill tone="brand">{r.review_status}</Pill>
-              <span className="ml-auto text-xs tabular-nums text-slate-500">
+              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                 {r.criteria_passing}/{r.criteria_total} criteria passing
               </span>
             </div>
             <p className="mt-2 text-sm">{r.statement}</p>
-            <p className="mt-1 text-xs text-slate-500">{r.source ?? "No source passage (AI-proposed)"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{r.source ?? "No source passage (AI-proposed)"}</p>
           </Link>
         ))}
-        {rows.length === 0 && <p className="text-sm text-slate-500">No requirements match.</p>}
+        {rows.length === 0 && <p className="text-sm text-muted-foreground">No requirements match.</p>}
       </div>
     </QueryState>
   );
