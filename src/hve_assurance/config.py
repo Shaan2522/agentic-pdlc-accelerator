@@ -21,6 +21,7 @@ class Settings:
     groq_api_key: str | None = None
     groq_model: str = "openai/gpt-oss-120b"
     groq_base_url: str = "https://api.groq.com/openai/v1"
+    llm_cache_dir: Path | None = None
     graph_backend: str = "memory"
     neo4j_uri: str | None = None
     neo4j_user: str = "neo4j"
@@ -50,6 +51,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         groq_api_key=e("GROQ_API_KEY") or None,
         groq_model=e("GROQ_MODEL") or "openai/gpt-oss-120b",
         groq_base_url=e("GROQ_BASE_URL") or "https://api.groq.com/openai/v1",
+        # LLM response cache (validated answers only); HVE_LLM_CACHE=off disables it
+        llm_cache_dir=None if e("HVE_LLM_CACHE", "on").lower() in ("off", "0", "false")
+        else Path(e("HVE_LLM_CACHE_DIR") or REPO_ROOT / ".workspace" / "llm-cache"),
         graph_backend=e("HVE_GRAPH_BACKEND", "memory").lower(),
         # local-dev defaults match docker-compose.yml; override in .env for anything else
         neo4j_uri=e("NEO4J_URI") or "bolt://localhost:7687",

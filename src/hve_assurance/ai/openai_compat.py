@@ -11,9 +11,11 @@ Every successful answer is still only a proposal: ``ai.extraction`` / ``ai.linki
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any, TypeVar
 
 import openai
@@ -44,13 +46,25 @@ RATE_LIMIT_RETRIES = 2
 class OpenAICompatibleProvider:
     link_source = "semantic"
 
-    def __init__(self, client: Any, model: str, name: str):
+    def __init__(self, client: Any, model: str, name: str, cache_dir: Path | None = None):
         self.client = client
         self.model = model
         self.name = name
         self.warnings: list[str] = []
-        self.calls = 0
+        self.calls = 0              # real API calls
+        self.cache_hits = 0
+        self.cache_dir = cache_dir
         self._structured_supported = True
+
+    # ------------------------------------------------------------------ response cache
+    # Only answers that validated against their schema are cached, keyed by model + messages + format,
+    # so re-ingesting unchanged inputs costs no tokens and a bad answer is never replayed.
+    def _cache_path(self, model: type[BaseModel], messages: list[dict]) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        key = hashlib.sha256(json.dumps({"provider": self.name, "model": self.model, "schema": model.__name__,
+                                         "messages": messages}, sort_keys=True).encode("utf-8")).hexdigest()
+        return self.cache_dir / f"{key}.json"
 
     # ------------------------------------------------------------------ transport
     def _create(self, messages: list[dict], fmt: dict) -> str:
@@ -71,6 +85,20 @@ class OpenAICompatibleProvider:
     def structured(self, model: type[T], user: str, task: str) -> T | None:
         """Ask for ``model``-shaped JSON using the fallback chain. Returns None on failure."""
         messages = [{"role": "system", "content": prompts.SYSTEM_BASE}, {"role": "user", "content": user}]
+        cache = self._cache_path(model, messages)
+        if cache is not None and cache.exists():
+            try:
+                self.cache_hits += 1
+                return model.model_validate_json(cache.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                cache.unlink(missing_ok=True)
+        result = self._structured_uncached(model, messages, task)
+        if result is not None and cache is not None:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(result.model_dump_json(), encoding="utf-8")
+        return result
+
+    def _structured_uncached(self, model: type[T], messages: list[dict], task: str) -> T | None:
         try:
             raw = self._call_structured(model, messages)
         except openai.APIStatusError as exc:
@@ -177,12 +205,13 @@ def _short(exc: Exception) -> str:
     return str(exc).replace("\n", " ")[:300]
 
 
-def groq_provider(api_key: str, model: str, base_url: str) -> OpenAICompatibleProvider:
+def groq_provider(api_key: str, model: str, base_url: str, cache_dir: Path | None = None) -> OpenAICompatibleProvider:
     client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=90.0, max_retries=1)
-    return OpenAICompatibleProvider(client, model, name="groq")
+    return OpenAICompatibleProvider(client, model, name="groq", cache_dir=cache_dir)
 
 
-def azure_provider(endpoint: str, api_key: str, deployment: str, api_version: str) -> OpenAICompatibleProvider:
+def azure_provider(endpoint: str, api_key: str, deployment: str, api_version: str,
+                   cache_dir: Path | None = None) -> OpenAICompatibleProvider:
     client = openai.AzureOpenAI(azure_endpoint=endpoint, api_key=api_key, api_version=api_version, timeout=90.0,
                                 max_retries=1)
-    return OpenAICompatibleProvider(client, deployment, name="azure")
+    return OpenAICompatibleProvider(client, deployment, name="azure", cache_dir=cache_dir)

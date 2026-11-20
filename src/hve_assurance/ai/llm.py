@@ -52,12 +52,12 @@ def get_provider(name: str | None = None, settings: Settings | None = None) -> L
             raise ValueError("Groq provider selected but GROQ_API_KEY is not set in .env")
         from hve_assurance.ai.openai_compat import groq_provider
 
-        return groq_provider(settings.groq_api_key, settings.groq_model, settings.groq_base_url)
+        return groq_provider(settings.groq_api_key, settings.groq_model, settings.groq_base_url, settings.llm_cache_dir)
     if name == "azure":
         if not settings.azure_configured:
             raise ValueError("Azure provider selected but AZURE_OPENAI_ENDPOINT / _API_KEY / _DEPLOYMENT are not set")
         from hve_assurance.ai.openai_compat import azure_provider
 
         return azure_provider(settings.azure_endpoint, settings.azure_api_key, settings.azure_deployment,
-                              settings.azure_api_version)
+                              settings.azure_api_version, settings.llm_cache_dir)
     raise ValueError(f"Unknown LLM provider: {name!r} (expected 'offline', 'groq' or 'azure')")

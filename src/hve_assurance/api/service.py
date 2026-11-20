@@ -111,7 +111,8 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
         "hve_tasks": len(run.hve.tasks), "tests": len(run.scan.tests), "executions": len(run.executions),
         "links": len(run.linking.links), "findings": len(run.findings), "git_commits": run.git_commits,
         "contradictions": sum(1 for f in run.findings if f.kind == "contradiction"),
-        "llm_calls": getattr(provider, "calls", 0), "llm_warnings": len(getattr(provider, "warnings", [])),
+        "llm_calls": getattr(provider, "calls", 0), "llm_cache_hits": getattr(provider, "cache_hits", 0),
+        "llm_warnings": len(getattr(provider, "warnings", [])),
         "repo": repo.relative_to(REPO_ROOT).as_posix() if repo and repo.is_relative_to(REPO_ROOT) else (str(repo) if repo else None)})
     session.flush()
     return run_row
