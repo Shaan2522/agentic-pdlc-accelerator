@@ -51,7 +51,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         groq_model=e("GROQ_MODEL") or "openai/gpt-oss-120b",
         groq_base_url=e("GROQ_BASE_URL") or "https://api.groq.com/openai/v1",
         graph_backend=e("HVE_GRAPH_BACKEND", "memory").lower(),
-        neo4j_uri=e("NEO4J_URI") or None,
+        # local-dev defaults match docker-compose.yml; override in .env for anything else
+        neo4j_uri=e("NEO4J_URI") or "bolt://localhost:7687",
         neo4j_user=e("NEO4J_USER", "neo4j"),
-        neo4j_password=e("NEO4J_PASSWORD") or None,
+        neo4j_password=e("NEO4J_PASSWORD") or "hveassurance",
     )

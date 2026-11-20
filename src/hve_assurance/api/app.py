@@ -45,6 +45,7 @@ from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssess
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.store import within_hops
+from hve_assurance.graph.sync import GraphSync
 from hve_assurance.models import utcnow
 
 log = logging.getLogger("hve_assurance.api")
@@ -52,7 +53,8 @@ WEB_DIST = REPO_ROOT / "web" / "dist"
 LINK_REVIEWABLE = {"proposed", "confirmed", "rejected"}
 
 
-def create_app(database: Database | None = None, auto_migrate: bool = True, seed: bool = True) -> FastAPI:
+def create_app(database: Database | None = None, auto_migrate: bool = True, seed: bool = True,
+               graph_backend: str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db = database or Database()
@@ -68,10 +70,17 @@ def create_app(database: Database | None = None, auto_migrate: bool = True, seed
             with db.session() as session:
                 ensure_default_project(session)
         app.state.db = db
+        app.state.graph = GraphSync(backend=graph_backend)
+        if app.state.graph.enabled:
+            with db.session() as session:
+                for project in session.scalars(select(Project)):
+                    if repo_db.latest_run(session, project.id):
+                        app.state.graph.sync(session, project.id)
         info = describe(db.engine)
         if info["fallback"]:
             log.warning("Running on the SQLite fallback database (%s); PostgreSQL is the target.", info["database"])
         yield
+        app.state.graph.close()
         db.engine.dispose()
 
     app = FastAPI(title="HVE Assurance API", version=__version__, lifespan=lifespan,
@@ -158,10 +167,13 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         info = describe(db.engine)
         ok = ping(db.engine)
         settings = load_settings()
-        return s.Health(status="ok" if ok else "degraded", database_backend=info["backend"], database_ok=ok,
+        graph: GraphSync = request.app.state.graph
+        graph_ok = graph.ping()
+        return s.Health(status="ok" if ok and graph_ok else "degraded", database_backend=info["backend"], database_ok=ok,
                         database_fallback=info["fallback"], llm_provider=settings.llm_provider,
                         available_providers=settings.available_providers(),
-                        graph_backend="memory-projection", version=__version__)
+                        graph_backend=graph.backend, graph_ok=graph_ok, graph_error=graph.last_error,
+                        version=__version__)
 
     # ---- projects / runs
     @app.get("/api/projects", response_model=list[s.ProjectOut], tags=["projects"])
@@ -183,10 +195,12 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return s.ProjectOut(id=p.id, name=p.name, dataset_path=p.dataset_path, repo_path=p.repo_path)
 
     @app.post("/api/projects/{project_id}/runs", response_model=s.RunOut, status_code=201, tags=["projects"])
-    def ingest(body: s.IngestRequest | None = None, project: Project = Depends(get_project),
+    def ingest(request: Request, body: s.IngestRequest | None = None, project: Project = Depends(get_project),
                session: Session = Depends(get_session)):
         try:
             run = run_ingestion(session, project, body.provider if body else None)
+            session.flush()
+            request.app.state.graph.sync(session, project.id)
         except (PathNotAllowed, FileNotFoundError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
         except NotImplementedError as exc:
@@ -381,9 +395,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- graph
     @app.get("/api/projects/{project_id}/graph", response_model=s.GraphOut, tags=["assurance"])
-    def graph(focus: str | None = None, hops: int = Query(2, ge=1, le=3), include_rejected: bool = False,
-              project: Project = Depends(get_project), session: Session = Depends(get_session)):
-        store = _require_ingested(session, project).store
+    def graph(request: Request, focus: str | None = None, hops: int = Query(2, ge=1, le=3),
+              include_rejected: bool = False, project: Project = Depends(get_project),
+              session: Session = Depends(get_session)):
+        _require_ingested(session, project)
+        store = request.app.state.graph.reader(project.id) or build_projection(session, project.id).store
         statuses = None if include_rejected else ["proposed", "confirmed", "verified", "stale"]
         if focus:
             req = next((n for n in m.current_requirements(store) if n["requirement_id"] == focus), None)
@@ -438,7 +454,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return [_link_out(r, store) for r in session.scalars(q.order_by(TraceLinkRow.id))]
 
     @app.patch("/api/projects/{project_id}/links/{link_id}", response_model=s.LinkOut, tags=["review"])
-    def decide_link(link_id: int, body: s.LinkDecision, project: Project = Depends(get_project),
+    def decide_link(link_id: int, body: s.LinkDecision, request: Request, project: Project = Depends(get_project),
                     session: Session = Depends(get_session)):
         row = session.get(TraceLinkRow, link_id)
         if row is None or row.project_id != project.id:
@@ -461,6 +477,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                       f"{row.src_key} -[{row.rel_type}]-> {row.dst_key}", before=before,
                       after={"status": row.status, "human_decision": row.human_decision}, comment=body.comment)
         session.flush()
+        request.app.state.graph.sync(session, project.id)
         return _link_out(row, build_projection(session, project.id).store)
 
     # ---- coverage / quality / consistency
@@ -501,7 +518,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     # ---- approvals (human only; bound to version + content hash)
     @app.post("/api/projects/{project_id}/requirements/{requirement_id}/approvals", response_model=s.ApprovalOut,
               status_code=201, tags=["governance"])
-    def approve(requirement_id: str, body: s.ApprovalIn, project: Project = Depends(get_project),
+    def approve(requirement_id: str, body: s.ApprovalIn, request: Request, project: Project = Depends(get_project),
                 session: Session = Depends(get_session)):
         row = session.scalars(select(RequirementVersionRow).where(
             RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
@@ -512,6 +529,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             raise HTTPException(409, f"{requirement_id} is now v{row.version}; you reviewed v{body.version}. Reload and review again.")
         decision = "approved" if body.decision == "approve" else "rejected"
         a = repo_db.record_approval(session, project.id, row, body.actor, body.role, decision, body.comment)
+        request.app.state.graph.sync(session, project.id)
         return _approval_out(a, row.content_hash)
 
     @app.get("/api/projects/{project_id}/approvals", response_model=list[s.ApprovalOut], tags=["governance"])
@@ -533,7 +551,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.post("/api/projects/{project_id}/change-requests", response_model=s.ChangeRequestDetail, status_code=201,
               tags=["change"])
-    def apply_cr(body: s.ApplyChangeRequest, project: Project = Depends(get_project),
+    def apply_cr(body: s.ApplyChangeRequest, request: Request, project: Project = Depends(get_project),
                  session: Session = Depends(get_session)):
         try:
             row = apply_change_request_db(session, project, body.path, body.actor, body.provider)
@@ -541,6 +559,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             raise HTTPException(409, str(exc)) from exc
         except (PathNotAllowed, ChangeRequestError, ValueError, KeyError) as exc:
             raise HTTPException(422, str(exc)) from exc
+        request.app.state.graph.sync(session, project.id)
         return _cr_detail(session, project, row)
 
     def _get_cr(session: Session, project: Project, cr_id: str) -> ChangeRequestRow:

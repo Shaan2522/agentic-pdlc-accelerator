@@ -74,7 +74,12 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
   - OpenAPI declares 10 MB.
 
   These are recorded in `ground_truth.json`.
-- Neo4j: `docker compose up -d neo4j` (bolt://localhost:7687, neo4j/hveassurance).
+- **Neo4j:** `docker compose --env-file <empty file> up -d neo4j` serves bolt://localhost:7687 with the dev login neo4j/hveassurance. These are also the config defaults.
+  - Compose reads `.env` and fails if it holds non-KEY=VALUE lines, so keep `.env` clean or pass an empty `--env-file`.
+  - `HVE_GRAPH_BACKEND=neo4j` makes the API push each project's projection to Neo4j after every write. The namespace is the project ID: `uid = "<project>::<key>"`.
+  - `/graph` then reads from Neo4j. Postgres stays authoritative, and a Neo4j outage never fails a write.
+  - CLI: `hve-assurance demo --backend neo4j` (namespace `cli-demo`).
+  - The contract suite runs on both backends; it uses the namespace `contract-test`.
 - **Database:**
   - `DATABASE_URL` (in `.env`) is the PostgreSQL system of record. `HVE_DATABASE_URL` overrides it.
   - With neither set, the fallback is `sqlite:///.workspace/hve_assurance.db`. The UI header shows which database is in use.

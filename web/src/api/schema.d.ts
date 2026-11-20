@@ -852,6 +852,13 @@ export interface components {
             available_providers: string[];
             /** Graph Backend */
             graph_backend: string;
+            /**
+             * Graph Ok
+             * @default true
+             */
+            graph_ok: boolean;
+            /** Graph Error */
+            graph_error?: string | null;
             /** Version */
             version: string;
         };

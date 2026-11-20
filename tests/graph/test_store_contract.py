@@ -13,15 +13,16 @@ from hve_assurance.graph.store import GraphStore, within_hops
 
 
 def _neo4j_store():
-    if not os.environ.get("NEO4J_URI"):
-        pytest.skip("NEO4J_URI not set")
+    from hve_assurance.config import load_settings
+    from hve_assurance.graph.neo4j_store import Neo4jGraphStore
+
+    s = load_settings()
+    uri = os.environ.get("NEO4J_URI") or s.neo4j_uri
+    if not uri or not s.neo4j_password:
+        pytest.skip("Neo4j not configured")
     try:
-        from hve_assurance.graph.neo4j_store import Neo4jGraphStore
-    except ImportError:
-        pytest.skip("Neo4j backend not implemented yet")
-    try:
-        store = Neo4jGraphStore(os.environ["NEO4J_URI"], os.environ.get("NEO4J_USER", "neo4j"),
-                                os.environ.get("NEO4J_PASSWORD", ""), database=os.environ.get("NEO4J_DATABASE"))
+        # dedicated namespace: the suite clears it, so it can never touch a real project's projection
+        store = Neo4jGraphStore(uri, s.neo4j_user, s.neo4j_password, namespace="contract-test")
         store.ping()
     except Exception as exc:  # pragma: no cover - environment dependent
         pytest.skip(f"Neo4j unreachable: {exc}")

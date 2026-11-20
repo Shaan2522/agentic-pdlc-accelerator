@@ -15,6 +15,8 @@ class Health(BaseModel):
     llm_provider: str
     available_providers: list[str]
     graph_backend: str
+    graph_ok: bool = True
+    graph_error: str | None = None
     version: str
 
 

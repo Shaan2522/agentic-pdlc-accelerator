@@ -2622,6 +2622,22 @@
             "type": "string",
             "title": "Graph Backend"
           },
+          "graph_ok": {
+            "type": "boolean",
+            "title": "Graph Ok",
+            "default": true
+          },
+          "graph_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Error"
+          },
           "version": {
             "type": "string",
             "title": "Version"

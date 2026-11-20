@@ -408,3 +408,45 @@ def test_stale_link_clears_only_when_evidence_changes(client):
         assert tests["test_valid_pdf_accepted"] == "stale"      # untouched -> still stale
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------- step 7: Neo4j projection
+
+
+def _neo4j_up() -> bool:
+    try:
+        from hve_assurance.config import load_settings
+        from hve_assurance.graph.neo4j_store import Neo4jGraphStore
+
+        s = load_settings()
+        st = Neo4jGraphStore(s.neo4j_uri, s.neo4j_user, s.neo4j_password, namespace="probe")
+        st.ping()
+        st.close()
+        return True
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _neo4j_up(), reason="Neo4j not reachable")
+def test_neo4j_projection_matches_memory_and_follows_writes(tmp_path):
+    db = Database(f"sqlite:///{(tmp_path / 'n.db').as_posix()}")
+    with TestClient(create_app(db, graph_backend="neo4j")) as c:
+        h = c.get("/api/health").json()
+        assert h["graph_backend"] == "neo4j" and h["graph_ok"]
+        c.post(f"{P}/runs", json={})
+        neo = c.get(f"{P}/graph", params={"focus": "REQ-014"}).json()
+        graph_sync = c.app.state.graph
+        assert graph_sync.reader("KYC-POC") is not None                     # served from Neo4j
+        mem = TestClient(create_app(Database(f"sqlite:///{(tmp_path / 'm.db').as_posix()}"), graph_backend="memory"))
+        with mem:
+            mem.post(f"{P}/runs", json={})
+            ref = mem.get(f"{P}/graph", params={"focus": "REQ-014"}).json()
+        assert sorted(n["id"] for n in neo["nodes"]) == sorted(n["id"] for n in ref["nodes"])
+        assert sorted(e["id"] for e in neo["edges"]) == sorted(e["id"] for e in ref["edges"])
+
+        link = c.get(f"{P}/links", params={"status": "proposed", "rel_type": "VERIFIES"}).json()[0]
+        c.patch(f"{P}/links/{link['id']}", json={"decision": "confirm", "actor": "qa.lead"})
+        edge = graph_sync.reader("KYC-POC").get_edge(link["src_key"], link["dst_key"], "VERIFIES")
+        assert edge["status"] == "confirmed" and edge["decided_by"] == "qa.lead"
+        graph_sync.reader("KYC-POC").clear()
+    db.engine.dispose()

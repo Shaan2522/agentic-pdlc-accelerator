@@ -122,5 +122,15 @@ def get_store(backend: str | None = None, **kwargs: Any) -> GraphStore:
 
         return MemoryGraphStore(**kwargs)
     if backend == "neo4j":
-        raise NotImplementedError("Neo4j backend is implemented in build step 7")
+        from hve_assurance.graph.neo4j_store import Neo4jGraphStore
+
+        store = Neo4jGraphStore(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password,
+                                namespace=kwargs.get("namespace", "cli-demo"))
+        try:
+            store.ping()
+        except Exception as exc:
+            store.close()
+            raise ValueError(f"Neo4j is not reachable at {settings.neo4j_uri}: {exc}. "
+                             "Start it with `docker compose up -d neo4j`.") from exc
+        return store
     raise ValueError(f"Unknown graph backend {backend!r}")

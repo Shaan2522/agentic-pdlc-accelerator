@@ -92,7 +92,7 @@ def _weakest_link(statuses: Iterable[str]) -> str:
 
 
 def _join(items: Iterable[str]) -> str:
-    seen = list(dict.fromkeys(i for i in items if i))
+    seen = sorted(set(i for i in items if i))       # deterministic across graph backends
     return "; ".join(seen) if seen else "-"
 
 

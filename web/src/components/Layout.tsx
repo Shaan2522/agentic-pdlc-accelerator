@@ -63,6 +63,18 @@ function HealthBadge() {
   );
 }
 
+function GraphBadge() {
+  const { data } = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
+  if (!data) return null;
+  const ok = data.graph_ok;
+  return (
+    <span title={data.graph_error ?? (data.graph_backend === "neo4j" ? "Projection synced to Neo4j after every write" : "In-memory graph projection")}
+      className={`hidden whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold sm:inline ${ok ? "bg-muted text-muted-foreground" : "bg-red-100 text-red-800"}`}>
+      Graph: {data.graph_backend}{ok ? "" : " (unavailable)"}
+    </span>
+  );
+}
+
 export function IngestButton({ primary = false }: { primary?: boolean }) {
   const { projectId } = useProject();
   const qc = useQueryClient();
@@ -137,6 +149,7 @@ export default function Layout() {
           {project && <span className="hidden text-sm text-muted-foreground lg:inline">{project.name}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-3">
             <HealthBadge />
+            <GraphBadge />
             <IngestButton />
           </div>
         </header>
