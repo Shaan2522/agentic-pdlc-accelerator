@@ -217,7 +217,41 @@ The development dataset is unchanged on every metric for offline and Azure, and 
 - **Controlled-medication test.** Neither provider flags the test that the new 2-day rule for controlled medications breaks. Seeing it needs an understanding of what the test does, not a search for a value.
 - **Over-flagged code files.** Both providers list `models.py`, `api.py` and `audit.py` as possibly affected, and the ground truth names two of them as unaffected. These are low-confidence items that a person dismisses.
 - **Offline linking.** Two tests that name no criterion and share few words with it stay unlinked. Their criteria are reported as untested, and the tests as orphans. Azure links them correctly.
-- **The held-out claim is used up.** These scores come after fixing what this dataset revealed. A new blind dataset is needed to measure generalisation again.
+- **The held-out claim is used up.** These scores come after fixing what this dataset revealed. A new blind dataset is needed to measure generalisation again; that is the second held-out dataset below.
+
+### Second held-out dataset (step 17)
+
+`data/library_holdout2` is a public library lending service. It has 11 requirements, 18 criteria and 16 tests, with 1 failing test, 1 orphan test and 3 untested criteria. It seeds 5 inconsistencies: a loan count, a pickup period, a fine amount, a reminder lead time, and a `>=` that should be `>`. CR-041 changes renewals from 2 × 21 days to 3 × 14 days, with 13 expected impact items.
+
+The dataset was written blind and **after** step 16, by an author who saw neither the code nor the first held-out dataset. Its ground truth was committed (`3e52c0f`) before the first run. This run therefore tests whether the step-16 fixes generalise.
+
+First runs (2026-11-23; Azure `gpt-4.1`, cache off, 14 LLM calls), recorded in `eval/holdout/library_holdout2/first-run-<provider>.json`:
+
+| Metric | Offline rules | Azure OpenAI | Target |
+|---|---|---|---|
+| Requirement extraction precision / recall | 100% / 100% | 100% / 100% | — |
+| **Provenance coverage** | **100%** | **100%** | ≥ 95% |
+| Test→criterion links precision / recall | 86.7% / 86.7% | 100% / 100% | — |
+| **Missing-test detection** recall / precision | **100%** / 75% | **100%** / 100% | ≥ 90% |
+| Failing / orphan test detection recall | 100% / 0% | 100% / 100% | — |
+| Contradiction detection recall | 0% (0 of 5) | 0% (0 of 5) | — |
+| **Impact recall** / **precision** | **100%** / **76.5%** | **84.6%** / **73.3% (missed)** | ≥ 80% / ≥ 75% |
+| Impact recall without agents / agent items correct | 84.6% / 2 of 2 | 84.6% / 0 of 0 | — |
+| **Stale-approval detection** | **100%, 0 false** | **100%, 0 false** | 100% |
+| Change-package completeness / quality-rule recall | 100% / 100% | 100% / 100% | — |
+
+**What it shows.**
+- **Offline meets every target. Azure misses impact precision by 1.7 points** (73.3% against 75%).
+- **One step-16 fix generalised.** The offline impact agent searched for every spelling of the old 21-day period, found both help documents (they say "three weeks"), and reached 100% impact recall.
+- **Azure's impact agent proposed nothing this time,** so it missed those two documents.
+- **The extraction and quality fixes held.** Requirement extraction is 100% precise on both providers, quality-rule recall is 100%, and Azure's criterion count is now exact.
+- **The duration fix did not generalise to these contradictions: 0 of 5 found.** Three of the five are not durations at all: a loan count, a fine amount, and a `>=` that should be `>`. Two are durations the rule cannot see. `REMINDER_DAYS_BEFORE_DUE = 2` has its unit in the middle of the name, not at the end. The pickup period is an OpenAPI `default:` under a `pickupDays` property, not a value on the key itself. Consistency checking remains the weakest area.
+- **False positives on both providers:**
+  - a renewal test of the unchanged hold rule;
+  - three code files: `holds.py`, `library_calendar.py` and `fines.py`.
+- **Offline missed the orphan test.** Offline linked a barcode test to a criterion by word overlap, so the orphan test was not reported as an orphan.
+
+These first-run results are the honest held-out score for the current system.
 
 ## Architecture
 

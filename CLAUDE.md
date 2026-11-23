@@ -117,7 +117,9 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
   - Metric definitions are in [docs/metrics.md](docs/metrics.md); change them only deliberately.
   - `tests/test_evaluation.py` fails if the offline baseline misses any spec §12 target on `data/kyc_poc`.
   - The manual time baseline is **not measured**. Never fabricate it.
-  - **Held-out dataset `data/rx_refill_holdout`** (`_meta.held_out: true`) was authored blind and frozen in `646607f` before the first run. Protocol: docs/metrics.md.
+  - **Held-out datasets** (`_meta.held_out: true`) are authored blind and frozen before the first run. Protocol: docs/metrics.md.
+    - `data/rx_refill_holdout` was frozen in `646607f`; step 16 fixed what it exposed, so it is no longer held-out evidence.
+    - `data/library_holdout2` was frozen in `3e52c0f`, after step 16. It is the current held-out dataset.
     - Never tune code, prompts or the OfflineProvider to it, and never read its ground truth while designing a fix.
     - Never edit its ground truth to match system output. Only a factual error against its own files may be corrected, and each correction is listed in `_meta.corrections`.
     - `eval/holdout/<dataset>/first-run-<provider>.json` are the held-out scores. Never overwrite or delete them; `--record-first-run` refuses to. Later runs after fixes are reported as "after fixes".
