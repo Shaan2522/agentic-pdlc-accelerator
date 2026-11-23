@@ -120,7 +120,11 @@ def run_ingestion(session: Session, project: Project, provider_name: str | None 
     stored = [LinkView(r.src_key, r.dst_key, r.rel_type, r.status, r.confidence, r.evidence)
               for r in session.scalars(select(TraceLinkRow).where(TraceLinkRow.project_id == project.id,
                                                                   TraceLinkRow.active.is_(True)))]
-    investigation = investigate_traces(run, provider, stored)
+    # every current source document is citable, including change-request documents (criteria changed by a CR
+    # point at them)
+    sources = list(session.scalars(select(SourceDocument).where(SourceDocument.project_id == project.id,
+                                                                SourceDocument.is_current.is_(True))))
+    investigation = investigate_traces(run, provider, stored, sources)
     repo_db.persist_findings(session, project.id, run_row.id, run.findings)
     repo_db.persist_quality(session, project.id, run_row.id, run.quality)
     repo_db.persist_agent_runs(session, project.id, run_row.id, run.agent_runs)

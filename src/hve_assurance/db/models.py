@@ -102,6 +102,9 @@ class CriterionRow(Base):
     origin: Mapped[str] = mapped_column(String(16))
     classification: Mapped[str] = mapped_column(String(32))
     review_status: Mapped[str] = mapped_column(String(32))
+    # A criterion can live in a different document than its requirement version: after a change request the
+    # version's source is the CR document, while unchanged criteria still point into the BRD.
+    src_document: Mapped[str | None] = mapped_column(Text)
     src_line_start: Mapped[int | None] = mapped_column(Integer)
     src_line_end: Mapped[int | None] = mapped_column(Integer)
     warnings: Mapped[list] = mapped_column(JSONType, default=list)

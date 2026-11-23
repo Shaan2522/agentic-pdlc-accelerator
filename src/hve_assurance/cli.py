@@ -125,6 +125,58 @@ def serve(host: str = typer.Option("127.0.0.1", envvar="HVE_HOST"), port: int = 
     uvicorn.run("hve_assurance.api.app:app", host=host, port=port, reload=reload)
 
 
+@app.command("llm-check")
+def llm_check(provider: str = typer.Option("azure", help="groq or azure")) -> None:
+    """Check an LLM provider end to end: DNS, auth, strict JSON schema, tool calling. Never prints secrets."""
+    import socket
+    import time
+    from urllib.parse import urlparse
+
+    from hve_assurance.ai.llm import get_provider
+    from hve_assurance.config import load_settings
+
+    s = load_settings()
+    try:
+        p = get_provider(provider, s)
+    except ValueError as exc:
+        typer.echo(f"not configured: {exc}")
+        raise typer.Exit(1)
+    host = urlparse(str(p.client.base_url)).hostname or ""
+    typer.echo(f"provider: {p.name} | client: {type(p.client).__name__} | host: *.{host.split('.', 1)[-1]}")
+    try:
+        socket.getaddrinfo(host, 443)
+        typer.echo("dns: ok")
+    except OSError:
+        typer.echo("dns: FAILED - the endpoint host does not resolve. Copy the endpoint exactly from the Azure portal "
+                   "(resource > Keys and Endpoint).")
+        raise typer.Exit(1)
+    ok = True
+
+    def step(label, fn):
+        nonlocal ok
+        t = time.perf_counter()
+        try:
+            typer.echo(f"{label}: ok ({time.perf_counter() - t:.1f}s) {fn()}")
+        except Exception as exc:  # report and continue
+            ok = False
+            typer.echo(f"{label}: FAILED {type(exc).__name__}: {str(exc)[:300]}")
+
+    c, m = p.client, p.model
+    step("chat", lambda: f"model={c.chat.completions.create(model=m, messages=[{'role': 'user', 'content': 'Say ready'}], max_completion_tokens=300).model}")
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}
+    step("json_schema", lambda: c.chat.completions.create(
+        model=m, messages=[{"role": "user", "content": "Return ok=true."}], max_completion_tokens=300,
+        response_format={"type": "json_schema", "json_schema": {"name": "t", "strict": True, "schema": schema}}
+    ).choices[0].message.content)
+    tools = [{"type": "function", "function": {"name": "ping", "description": "Ping",
+                                               "parameters": {"type": "object", "properties": {"n": {"type": "integer"}},
+                                                              "required": ["n"]}}}]
+    step("tool_calling", lambda: [(t.function.name, t.function.arguments) for t in (c.chat.completions.create(
+        model=m, messages=[{"role": "user", "content": "Call ping with n=3."}], tools=tools, tool_choice="auto"
+    ).choices[0].message.tool_calls or [])])
+    raise typer.Exit(0 if ok else 1)
+
+
 @app.command("db-upgrade")
 def db_upgrade() -> None:
     """Apply database migrations (Alembic) to DATABASE_URL / HVE_DATABASE_URL."""

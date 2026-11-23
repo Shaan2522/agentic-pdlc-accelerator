@@ -163,11 +163,14 @@ def ingest_repository(run: AssuranceRun, repo: Path | None, provider: LLMProvide
     return run
 
 
-def investigate_traces(run: AssuranceRun, provider: LLMProvider, links: list | None = None):
+def investigate_traces(run: AssuranceRun, provider: LLMProvider, links: list | None = None,
+                       documents: list | None = None):
     """Trace-investigator agent over the open items (proposed links, untested criteria, orphan tests).
 
     ``links`` are the stored links (machine status merged with human decisions); by default the links of
-    this run. Its proposals are reviewed deterministically and never applied."""
+    this run. ``documents`` are the citable source documents (default: this run's BRDs; the API also passes
+    stored change-request documents, which are the source of criteria changed by a CR). Its proposals are
+    reviewed deterministically and never applied."""
     from hve_assurance.agents.runtime import brain_for
     from hve_assurance.agents.trace_investigator import LinkView, TraceInvestigator
 
@@ -176,7 +179,8 @@ def investigate_traces(run: AssuranceRun, provider: LLMProvider, links: list | N
     if links is None:
         links = [LinkView(ln.source_id, ln.target_id, ln.rel_type, ln.status.value, ln.confidence, ln.evidence)
                  for ln in run.linking.links]
-    agent = TraceInvestigator(run.repo, run.documents, run.extraction.requirements, run.scan, run.executions,
+    sources = run.documents if documents is None else documents
+    agent = TraceInvestigator(run.repo, sources, run.extraction.requirements, run.scan, run.executions,
                               run.hve.steps, links)
     items = agent.list_open_items(None)
     goal = (f"Investigate the open traceability items: {len(items['proposed_links'])} proposed link(s), "

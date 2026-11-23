@@ -569,3 +569,23 @@ def test_impact_analyst_adds_cited_outside_graph_items(ingested, ground_truth):
     assert len(runs) == 1 and runs[0]["subject"] == "CR-002" and sorted(runs[0]["added"]) == expected
     pkg = ingested.get(f"{P}/change-requests/CR-002/package").json()
     assert sorted(x["path"] for x in pkg["documents_to_update"]) == expected
+
+
+def test_investigator_citations_verify_after_a_change_request(ingested):
+    """After a CR, criteria keep their own source documents (BRD or CR document) and stay citable."""
+    assert ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"}).status_code == 201
+    ingested.post(f"{P}/runs", json={"provider": "offline"})
+    links = [p for p in ingested.get(f"{P}/agent-proposals").json() if p["kind"] == "link-assessment"]
+    assert links and all(p["verified"] for p in links), [
+        (p["title"], [e for e in p["evidence"] if not e["verified"]]) for p in links if not p["verified"]]
+    ac04 = next(p for p in links if p["title"].endswith("AC-014-04"))
+    assert any((e["path"], e["line_start"]) == ("brd/KYC_BRD_v1.md", 61) for e in ac04["evidence"])
+
+
+def test_criterion_keeps_its_own_source_document_across_versions(ingested):
+    """An unchanged criterion of a CR version still points into the BRD, not into the CR document."""
+    ingested.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    d = ingested.get(f"{P}/requirements/REQ-014").json()
+    by_id = {c["criterion_id"]: c for c in d["criteria"]}
+    assert (by_id["AC-014-04"]["document"], by_id["AC-014-04"]["line_start"]) == ("brd/KYC_BRD_v1.md", 61)
+    assert by_id["AC-014-01"]["document"] == "change_requests/CR-002.md"         # modified by the CR

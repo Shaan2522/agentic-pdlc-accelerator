@@ -25,6 +25,7 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
   - No horizontal scroll at 375px.
   - Fonts are Lexend (headings) and Source Sans 3 (body), self-hosted via `@fontsource-variable`.
 - **LLM providers:** `offline` (generic rules), `groq` (`GROQ_API_KEY`, default model `openai/gpt-oss-120b`) and `azure`.
+  - Azure accepts the classic endpoint (`AzureOpenAI` + API version) and the v1 endpoint ending in `/openai/v1` (standard `OpenAI` client). `hve-assurance llm-check --provider azure|groq` checks DNS, auth, `json_schema` and tool calling without printing secrets.
   - Groq and Azure share `ai/openai_compat.py`. The fallback chain is: strict `json_schema`, then JSON mode, then one validation retry, then a warning and an empty result.
   - LLM output is always verified by `ai/extraction.py` and `ai/linking.py`.
 
@@ -92,6 +93,7 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
   - `DATABASE_URL` (in `.env`) is the PostgreSQL system of record. `HVE_DATABASE_URL` overrides it.
   - With neither set, the fallback is `sqlite:///.workspace/hve_assurance.db`. The UI header shows which database is in use.
   - Migrations: `hve-assurance db-upgrade`; the API also auto-migrates on startup.
+  - Each acceptance-criterion row stores its own `src_document` (migration 0007, with a backfill). After a change request, unchanged criteria still point into the BRD while the version points at the CR document.
   - New migration: change `db/models.py`, autogenerate with Alembic, then **review it**. Autogenerate emits a bare `Text()` inside `JSONB(astext_type=...)`, which must become `sa.Text()`.
 - **API:** `hve-assurance serve` serves http://127.0.0.1:8000, with docs at `/docs`. It also serves the built React app from `web/dist`.
 - **Web (dev):**

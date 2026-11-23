@@ -73,7 +73,7 @@ docker compose --env-file .env.docker up -d --build    # app on http://localhost
 | `HVE_GRAPH_BACKEND` | `memory` (default) or `neo4j`. With `neo4j`, the projection is pushed after every write. `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` default to the compose values. |
 | `HVE_LLM_PROVIDER` | `offline` (deterministic rules, no network), `groq` or `azure`. |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Groq OpenAI-compatible API. Default model `openai/gpt-oss-120b`, which supports strict structured outputs. |
-| `AZURE_OPENAI_ENDPOINT` / `_API_KEY` / `_DEPLOYMENT` / `_API_VERSION` | Azure OpenAI. Needs API version ≥ `2024-08-01-preview` and a deployment that supports `json_schema` (gpt-4o 2024-08-06+, gpt-4o-mini, gpt-4.1, o-series). |
+| `AZURE_OPENAI_ENDPOINT` / `_API_KEY` / `_DEPLOYMENT` / `_API_VERSION` | Azure OpenAI. Needs a deployment that supports `json_schema` and tool calling (gpt-4o 2024-08-06+, gpt-4o-mini, gpt-4.1, o-series). Both endpoint styles work: the classic `https://<resource>.openai.azure.com/` with API version ≥ `2024-08-01-preview`, or the v1 API `https://<resource>.openai.azure.com/openai/v1/`, where the API version is not used. Check the setup with `hve-assurance llm-check --provider azure`: it tests DNS, the key, strict JSON schema and tool calling, and never prints secrets. |
 | `HVE_EXTRACTION_CHUNK_CHARS` | LLM extraction chunk size (default 1200 characters, section by section). A large value such as `100000` makes extraction a single call: cheaper, but it misses requirements, which the requirements-analyst agent then has to recover. |
 | `HVE_LLM_CACHE` | `on` (default) caches validated LLM answers in `.workspace/llm-cache`; `off` disables. |
 
@@ -159,7 +159,7 @@ The offline results hold without git history (`--repo data/kyc_poc/repo`). The `
   - linking hierarchy;
   - strict-schema adapter.
 - **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
-- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0006`), plus the repository layer.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0007`), plus the repository layer.
 - **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
 - **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
   - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).

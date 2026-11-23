@@ -147,6 +147,17 @@ def test_azure_factory_builds_without_network(tmp_path):
     p = get_provider("azure", s)
     assert isinstance(p, OpenAICompatibleProvider) and p.name == "azure" and p.model == "gpt-4.1"
     assert isinstance(p.client, openai.AzureOpenAI)
+    assert str(p.client.base_url).startswith("https://example-resource.openai.azure.com/openai/")
+    # the Azure OpenAI v1 endpoint style uses the standard client with that base URL (no api-version)
+    v1 = get_provider("azure", Settings(azure_endpoint="https://example-resource.openai.azure.com/openai/v1",
+                                        azure_api_key="k", azure_deployment="gpt-4.1", azure_api_version="2024-10-21"))
+    assert type(v1.client) is openai.OpenAI
+    assert str(v1.client.base_url) == "https://example-resource.openai.azure.com/openai/v1/"
+    # a full deployments URL pasted as the endpoint is reduced to the resource origin
+    full = get_provider("azure", Settings(
+        azure_endpoint="https://example-resource.openai.azure.com/openai/deployments/gpt-4.1/chat/completions",
+        azure_api_key="k", azure_deployment="gpt-4.1", azure_api_version="2024-10-21"))
+    assert str(full.client.base_url).startswith("https://example-resource.openai.azure.com/openai/")
     with pytest.raises(ValueError, match="AZURE_OPENAI"):
         get_provider("azure", Settings())
 

@@ -111,6 +111,7 @@ def _criterion_row(ac: AcceptanceCriterion) -> CriterionRow:
     p = ac.source_pointer
     return CriterionRow(criterion_id=ac.id, text=ac.text, kind=ac.kind, origin=ac.origin,
                         classification=ac.classification.value, review_status=ac.review_status.value,
+                        src_document=(p.document or None) if p else None,
                         src_line_start=p.line_start if p else None, src_line_end=p.line_end if p else None,
                         warnings=list(ac.warnings))
 
@@ -370,7 +371,7 @@ def requirement_version_model(row: RequirementVersionRow) -> RequirementVersion:
     criteria = [AcceptanceCriterion(
         id=c.criterion_id, requirement_id=row.requirement_id, version=row.version, text=c.text, kind=c.kind,
         origin=c.origin, classification=c.classification, review_status=c.review_status,
-        source_pointer=SourcePointer(document=row.src_document or "", section=row.src_section,
+        source_pointer=SourcePointer(document=c.src_document or row.src_document or "", section=row.src_section,
                                      line_start=c.src_line_start, line_end=c.src_line_end)
         if c.src_line_start else None, warnings=c.warnings or []) for c in row.criteria]
     return RequirementVersion(

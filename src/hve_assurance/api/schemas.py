@@ -145,6 +145,7 @@ class CriterionDetail(BaseModel):
     classification: str
     review_status: str
     line_start: int | None
+    document: str | None = None
     tests: list[TestEvidence]
     status: str
     reasons: list[str]

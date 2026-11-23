@@ -3155,6 +3155,17 @@
             ],
             "title": "Line Start"
           },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
           "tests": {
             "items": {
               "$ref": "#/components/schemas/TestEvidence"

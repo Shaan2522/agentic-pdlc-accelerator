@@ -986,6 +986,8 @@ export interface components {
             review_status: string;
             /** Line Start */
             line_start: number | null;
+            /** Document */
+            document?: string | null;
             /** Tests */
             tests: components["schemas"]["TestEvidence"][];
             /** Status */

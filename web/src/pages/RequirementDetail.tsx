@@ -151,7 +151,7 @@ function Criterion({ c }: { c: CriterionDetail }) {
         <StatusBadge status={c.status} />
         <Pill>{c.kind}</Pill>
         {c.origin === "generated" && <Pill tone="violet">AI-generated · {c.review_status}</Pill>}
-        {c.line_start && <span className="text-[11px] text-muted-foreground">source line {c.line_start}</span>}
+        {c.line_start && <span className="text-[11px] text-muted-foreground">{c.document ? `${c.document} · ` : "source "}line {c.line_start}</span>}
       </div>
       <p className="mt-1 text-sm">{c.text}</p>
       {c.tests.length === 0 ? (

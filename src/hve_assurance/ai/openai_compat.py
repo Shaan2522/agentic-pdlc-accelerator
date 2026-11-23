@@ -251,8 +251,25 @@ def groq_provider(api_key: str, model: str, base_url: str, cache_dir: Path | Non
     return OpenAICompatibleProvider(client, model, name="groq", cache_dir=cache_dir)
 
 
+def azure_client(endpoint: str, api_key: str, api_version: str):
+    """Client for either Azure endpoint style.
+
+    * ``https://<resource>.openai.azure.com/openai/v1/`` (Azure OpenAI v1 API): the standard OpenAI client with
+      that base URL; no api-version.
+    * ``https://<resource>.openai.azure.com/`` (classic, versioned): ``AzureOpenAI`` with ``api_version``.
+      Any path pasted after the host (e.g. a full deployments URL) is ignored: the client builds it.
+    """
+    from urllib.parse import urlparse
+
+    u = urlparse(endpoint.strip())
+    origin = f"{u.scheme or 'https'}://{u.netloc}"
+    if u.path.rstrip("/").endswith("/openai/v1"):
+        return openai.OpenAI(base_url=f"{origin}/openai/v1/", api_key=api_key, timeout=90.0, max_retries=1)
+    return openai.AzureOpenAI(azure_endpoint=origin, api_key=api_key, api_version=api_version, timeout=90.0,
+                              max_retries=1)
+
+
 def azure_provider(endpoint: str, api_key: str, deployment: str, api_version: str,
                    cache_dir: Path | None = None) -> OpenAICompatibleProvider:
-    client = openai.AzureOpenAI(azure_endpoint=endpoint, api_key=api_key, api_version=api_version, timeout=90.0,
-                                max_retries=1)
+    client = azure_client(endpoint, api_key, api_version)
     return OpenAICompatibleProvider(client, deployment, name="azure", cache_dir=cache_dir)

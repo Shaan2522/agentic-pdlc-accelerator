@@ -353,7 +353,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             criteria.append(s.CriterionDetail(
                 criterion_id=ac["criterion_id"], text=ac["text"], kind=ac["kind"], origin=ac["origin"],
                 classification=ac["classification"], review_status=ac["review_status"],
-                line_start=ac.get("src_line_start"), tests=tests,
+                line_start=ac.get("src_line_start"), document=ac.get("src_document") or None, tests=tests,
                 status=row.criterion_status if row else "red",
                 reasons=[r for r in (row.criterion_reasons.split(" | ") if row and row.criterion_reasons else [])]))
 
