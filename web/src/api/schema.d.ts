@@ -535,6 +535,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluation Overview */
+        get: operations["evaluation_overview_api_evaluation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluation/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Evaluation
+         * @description Run the deterministic offline evaluation (about a second). LLM providers run from the CLI only.
+         */
+        post: operations["run_evaluation_api_evaluation_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/findings": {
         parameters: {
             query?: never;
@@ -1138,6 +1175,66 @@ export interface components {
             /** Impact Open */
             impact_open: number;
         };
+        /** EvaluationDatasetOut */
+        EvaluationDatasetOut: {
+            /** Name */
+            name: string;
+            /**
+             * Held Out
+             * @description Authored blind and frozen before the system first ran on it
+             */
+            held_out: boolean;
+            /** Frozen */
+            frozen: string | null;
+            /** Ground Truth Sha256 */
+            ground_truth_sha256: string;
+            /** Notes */
+            notes: string[];
+            /**
+             * First Runs
+             * @description Tracked first run per provider (held-out score)
+             */
+            first_runs: components["schemas"]["EvaluationResultOut"][];
+            /**
+             * Latest
+             * @description Most recent run per provider (local, gitignored)
+             */
+            latest: components["schemas"]["EvaluationResultOut"][];
+        };
+        /** EvaluationResultOut */
+        EvaluationResultOut: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string | null;
+            /** Evaluated At */
+            evaluated_at: string | null;
+            /** All Targets Met */
+            all_targets_met: boolean;
+            /**
+             * Ground Truth Sha256
+             * @description Ground truth the result was scored against
+             */
+            ground_truth_sha256: string | null;
+            /** Rows */
+            rows: components["schemas"]["MetricRow"][];
+            /** Impact Missed */
+            impact_missed: string[];
+            /** Impact Unexpected */
+            impact_unexpected: string[];
+            /** Llm Calls */
+            llm_calls: number;
+            /** Llm Warnings */
+            llm_warnings: number;
+        };
+        /** EvaluationRunIn */
+        EvaluationRunIn: {
+            /**
+             * Dataset
+             * @description Dataset name under data/, e.g. kyc_poc
+             */
+            dataset: string;
+        };
         /** FileEvidence */
         FileEvidence: {
             /** Path */
@@ -1450,6 +1547,23 @@ export interface components {
              * @description Set while the link's evidence is stale (until it changes)
              */
             stale_reason?: string | null;
+        };
+        /** MetricRow */
+        MetricRow: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Target
+             * @description Spec §12 target, when the metric has one
+             */
+            target: string | null;
+            /**
+             * Met
+             * @description Whether the target is met; null for metrics without a target
+             */
+            met: boolean | null;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -2930,6 +3044,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HandoffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluation_overview_api_evaluation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationDatasetOut"][];
+                };
+            };
+        };
+    };
+    run_evaluation_api_evaluation_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationRunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationDatasetOut"];
                 };
             };
             /** @description Validation Error */

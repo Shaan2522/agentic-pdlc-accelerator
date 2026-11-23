@@ -1,0 +1,21 @@
+{
+  "_note": "Commit history replayed by scripts/build_sample_repo.py when it builds build/kyc_poc_repo. Subjects reference HVE task IDs and plan steps so the git parser can link commits to tasks.",
+  "expected_failures": 1,
+  "commits": [
+    {"subject": "chore: project scaffold and existing API contract",
+     "paths": ["pytest.ini", "src/kyc/__init__.py", "api/openapi.yaml"], "date": "2026-11-09T09:00:00+00:00"},
+    {"subject": "HVE-TASK-007 P01-T01 P01-T02: enforce PDF type and 5 MB size limit with clear messages",
+     "paths": ["src/kyc/config.py", "src/kyc/upload_validator.py", "tests/test_upload_validator.py"],
+     "date": "2026-11-12T10:00:00+00:00"},
+    {"subject": "HVE-TASK-007 P02-T01 P02-T02: malware scan and AES-256 encrypted storage",
+     "paths": ["src/kyc/scanner.py", "src/kyc/storage.py", "src/kyc/api.py", "tests/test_scanner_storage.py"],
+     "date": "2026-11-12T14:00:00+00:00"},
+    {"subject": "HVE-TASK-008 P01-T02: audit trail for upload attempts",
+     "paths": ["src/kyc/audit.py", "tests/test_api.py"], "date": "2026-11-12T16:00:00+00:00"},
+    {"subject": "HVE-TASK-008 P01-T03: keyboard-operable upload form",
+     "paths": ["frontend/upload_form.js"], "date": "2026-11-12T17:00:00+00:00"},
+    {"subject": "docs: HVE RPI tracking artifacts", "paths": [".copilot-tracking"], "date": "2026-11-13T09:00:00+00:00"},
+    {"subject": "docs: customer help centre, support macros and release notes", "paths": ["docs"],
+     "date": "2026-11-13T09:30:00+00:00"}
+  ]
+}

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from hve_assurance.ai.llm import LLMProvider, get_provider
+from hve_assurance.config import REPO_ROOT
 from hve_assurance.assurance.approvals import approval_state
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.memory_store import MemoryGraphStore
@@ -38,6 +41,60 @@ class PR:
     def as_dict(self) -> dict:
         return {"tp": self.tp, "fp": self.fp, "fn": self.fn, "precision": round(self.precision, 4),
                 "recall": round(self.recall, 4)}
+
+
+RESULTS_DIR = REPO_ROOT / "eval" / "results"          # gitignored: every run, per dataset
+FIRST_RUNS_DIR = REPO_ROOT / "eval" / "holdout"       # tracked: the first run on a held-out dataset, never overwritten
+DATA_DIR = REPO_ROOT / "data"
+
+
+def is_held_out(gt: dict) -> bool:
+    return bool(gt.get("_meta", {}).get("held_out"))
+
+
+def ground_truth_digest(dataset: Path) -> str:
+    """sha256 of ground_truth.json with line endings normalised (stable across git autocrlf)."""
+    raw = (dataset / "ground_truth.json").read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def list_datasets() -> list[dict]:
+    out = []
+    for gt_path in sorted(DATA_DIR.glob("*/ground_truth.json")):
+        meta = json.loads(gt_path.read_text(encoding="utf-8")).get("_meta", {})
+        out.append({"name": gt_path.parent.name, "path": gt_path.parent, "held_out": bool(meta.get("held_out")),
+                    "frozen": meta.get("frozen"), "ground_truth_sha256": ground_truth_digest(gt_path.parent),
+                    "notes": meta.get("notes", [])})
+    return out
+
+
+def save_result(result: dict, results_dir: Path | None = None, record_first_run: bool = False) -> list[Path]:
+    """Write ``<dataset>/<provider>-<stamp>.json`` and ``-latest.json``; optionally the tracked first run."""
+    base = (results_dir or RESULTS_DIR) / result["dataset"]
+    base.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    body = json.dumps(result, indent=2, ensure_ascii=False)
+    written = []
+    for name in (f"{result['provider']}-{stamp}.json", f"{result['provider']}-latest.json"):
+        (base / name).write_text(body, encoding="utf-8")
+        written.append(base / name)
+    if record_first_run:
+        first = FIRST_RUNS_DIR / result["dataset"] / f"first-run-{result['provider']}.json"
+        if first.exists():
+            raise FileExistsError(f"{first} already records the first run; it is never overwritten")
+        first.parent.mkdir(parents=True, exist_ok=True)
+        first.write_text(body + "\n", encoding="utf-8")
+        written.append(first)
+    return written
+
+
+def latest_results(dataset: str, results_dir: Path | None = None) -> list[dict]:
+    base = (results_dir or RESULTS_DIR) / dataset
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(base.glob("*-latest.json"))]
+
+
+def first_runs(dataset: str) -> list[dict]:
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((FIRST_RUNS_DIR / dataset).glob("first-run-*.json"))]
 
 
 def _pr(predicted: set, truth: set) -> PR:
@@ -103,7 +160,8 @@ def evaluate(dataset: Path, provider: LLMProvider | str = "offline", repo: Path 
     q = {r.requirement_id: {i.rule for i in r.issues} for r in run.quality}
     needed = [(qi["requirement"], "untestable" if x == "no-acceptance-criteria" else x)
               for qi in gt["quality_issues"] if not qi.get("optional") for x in qi["issues"]]
-    m_["quality_rule_recall"] = round(sum(1 for rid, rule in needed if rule in q.get(rid, set())) / len(needed), 4)
+    m_["quality_rule_recall"] = round(sum(1 for rid, rule in needed if rule in q.get(rid, set())) / len(needed), 4) \
+        if needed else 1.0
 
     # replay scripted human approvals, then the change scenario --------------------------------
     decisions = json.loads((dataset / "decisions.json").read_text(encoding="utf-8"))
@@ -171,33 +229,68 @@ def evaluate(dataset: Path, provider: LLMProvider | str = "offline", repo: Path 
         "package_completeness": m_["package_completeness"] >= 1.0,
     }
     return {"provider": provider.name, "model": getattr(provider, "model", None), "dataset": dataset.name,
+            "held_out": is_held_out(gt), "ground_truth_sha256": ground_truth_digest(dataset),
             "llm_calls": getattr(provider, "calls", 0), "llm_cache_hits": getattr(provider, "cache_hits", 0),
             "llm_warnings": list(getattr(provider, "warnings", [])), "metrics": m_, "targets": TARGETS,
             "target_checks": checks, "all_targets_met": all(checks.values())}
 
 
+
+def _pct(x: float) -> str:
+    return f"{x * 100:.1f}%"
+
+
+def _agents(m: dict) -> str:
+    if "without_agents" not in m["impact"]:
+        return "n/a (older run)"
+    a = m["impact"]["agent"]
+    return f"{_pct(m['impact']['without_agents']['recall'])} / {a['correct']} of {a['proposed']}"
+
+
+# (label, target text or None, target_checks key or None, formatter over the metrics dict)
+METRIC_ROWS = [
+    ("Requirement extraction P / R", None, None,
+     lambda m: f"{_pct(m['requirement_extraction']['precision'])} / {_pct(m['requirement_extraction']['recall'])}"),
+    ("Provenance coverage", "≥95%", "provenance_coverage", lambda m: _pct(m["provenance_coverage"])),
+    ("Source-criterion recall", None, None, lambda m: _pct(m["source_criteria"]["recall"])),
+    ("Test→criterion links P / R", None, None,
+     lambda m: f"{_pct(m['test_criterion_links']['precision'])} / {_pct(m['test_criterion_links']['recall'])}"),
+    ("Missing-test detection R / P", "R ≥90%", "missing_test_recall",
+     lambda m: f"{_pct(m['missing_test_detection']['recall'])} / {_pct(m['missing_test_detection']['precision'])}"),
+    ("Failing / orphan test detection R", None, None,
+     lambda m: f"{_pct(m['failing_test_detection']['recall'])} / {_pct(m['orphan_test_detection']['recall'])}"),
+    ("Contradiction detection P / R", None, None,
+     lambda m: f"{_pct(m['contradiction_detection']['precision'])} / {_pct(m['contradiction_detection']['recall'])}"),
+    ("Impact recall", "≥80%", "impact_recall", lambda m: _pct(m["impact"]["recall"])),
+    ("Impact precision", "≥75%", "impact_precision", lambda m: _pct(m["impact"]["precision"])),
+    ("Impact recall without agents / agent items correct", None, None, _agents),
+    ("Impact category accuracy", None, None, lambda m: _pct(m["impact"]["category_accuracy"])),
+    ("Stale-approval detection", "100%, 0 false", "stale_approval_recall",
+     lambda m: f"{_pct(m['stale_approvals']['recall'])}, {len(m['stale_approvals']['false_stale'])} false"),
+    ("Change-package completeness", "100%", "package_completeness", lambda m: _pct(m["package_completeness"])),
+    ("Quality-rule recall", None, None, lambda m: _pct(m["quality_rule_recall"])),
+    ("Time: RTM + analysis / impact + package", None, None,
+     lambda m: f"{m['timing_seconds']['rtm_and_analysis']:.2f}s / {m['timing_seconds']['change_impact_and_package']:.2f}s"),
+]
+
+
+def metric_rows(result: dict) -> list[dict]:
+    """The headline metrics of one result as display rows (shared by the CLI table and the API)."""
+    rows = []
+    for label, target, check, fn in METRIC_ROWS:
+        try:
+            value = fn(result["metrics"])
+        except (KeyError, TypeError, ZeroDivisionError):
+            value = "n/a"
+        rows.append({"label": label, "value": value, "target": target,
+                     "met": result.get("target_checks", {}).get(check) if check else None})
+    return rows
+
+
 def render_table(results: list[dict]) -> str:
-    def row(label, fn):
-        return f"| {label} | " + " | ".join(fn(r["metrics"]) for r in results) + " |"
-    pct = lambda x: f"{x * 100:.1f}%"  # noqa: E731
-    lines = ["| Metric | " + " | ".join(r["provider"] for r in results) + " |",
-             "|---|" + "---|" * len(results),
-             row("Requirement extraction P / R", lambda m: f"{pct(m['requirement_extraction']['precision'])} / {pct(m['requirement_extraction']['recall'])}"),
-             row("**Provenance coverage** (≥95%)", lambda m: pct(m["provenance_coverage"])),
-             row("Source-criterion recall", lambda m: pct(m["source_criteria"]["recall"])),
-             row("Test→criterion links P / R", lambda m: f"{pct(m['test_criterion_links']['precision'])} / {pct(m['test_criterion_links']['recall'])}"),
-             row("**Missing-test detection** R (≥90%) / P", lambda m: f"{pct(m['missing_test_detection']['recall'])} / {pct(m['missing_test_detection']['precision'])}"),
-             row("Failing / orphan test detection R", lambda m: f"{pct(m['failing_test_detection']['recall'])} / {pct(m['orphan_test_detection']['recall'])}"),
-             row("Contradiction detection P / R", lambda m: f"{pct(m['contradiction_detection']['precision'])} / {pct(m['contradiction_detection']['recall'])}"),
-             row("**Impact recall** (≥80%)", lambda m: pct(m["impact"]["recall"])),
-             row("**Impact precision** (≥75%)", lambda m: pct(m["impact"]["precision"])),
-             row("Impact recall without agents / agent items correct", lambda m: (
-                 f"{pct(m['impact']['without_agents']['recall'])} / "
-                 f"{m['impact']['agent']['correct']} of {m['impact']['agent']['proposed']}")
-                 if "without_agents" in m["impact"] else "n/a (older run)"),
-             row("Impact category accuracy", lambda m: pct(m["impact"]["category_accuracy"])),
-             row("**Stale-approval detection** (100%, 0 false)", lambda m: f"{pct(m['stale_approvals']['recall'])}, {len(m['stale_approvals']['false_stale'])} false"),
-             row("Change-package completeness", lambda m: pct(m["package_completeness"])),
-             row("Quality-rule recall", lambda m: pct(m["quality_rule_recall"])),
-             row("Time: RTM + analysis / impact + package", lambda m: f"{m['timing_seconds']['rtm_and_analysis']:.2f}s / {m['timing_seconds']['change_impact_and_package']:.2f}s")]
+    per = [metric_rows(r) for r in results]
+    lines = ["| Metric | " + " | ".join(r["provider"] for r in results) + " |", "|---|" + "---|" * len(results)]
+    for i, (label, target, _check, _fn) in enumerate(METRIC_ROWS):
+        name = f"**{label}** ({target})" if target else label
+        lines.append(f"| {name} | " + " | ".join(rows[i]["value"] for rows in per) + " |")
     return "\n".join(lines)

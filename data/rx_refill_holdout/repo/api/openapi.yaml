@@ -1,0 +1,81 @@
+openapi: 3.0.3
+info:
+  title: Patient Portal Refill API
+  version: 1.2.0
+  description: Synthetic contract for the online refill service.
+paths:
+  /prescriptions/{rxNumber}/refills:
+    post:
+      summary: Request a refill of an existing prescription
+      parameters:
+        - name: rxNumber
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^RX-[0-9]{6}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dateOfBirth]
+              properties:
+                dateOfBirth:
+                  type: string
+                  format: date
+      x-early-refill-window: PT168H
+      responses:
+        '202':
+          description: Refill accepted; an order was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderCreated'
+        '403':
+          description: Date of birth does not match the prescription record.
+        '404':
+          description: Unknown prescription number.
+        '422':
+          description: >
+            Not eligible. The prescription has expired, has no refills left, or the request was made
+            more than 7 days before the current supply runs out.
+  /orders/{orderId}:
+    get:
+      summary: Order status
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current order status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+components:
+  schemas:
+    OrderCreated:
+      type: object
+      properties:
+        order_id:
+          type: string
+        order_status:
+          type: string
+          enum: [in-preparation, pharmacist-review]
+    Order:
+      type: object
+      properties:
+        order_id:
+          type: string
+        status:
+          type: string
+          enum: [in-preparation, pharmacist-review, ready, collected, returned]
+        holdUntil:
+          type: string
+          format: date
+          description: Ready orders are held at the counter for 14 days, then returned to stock.

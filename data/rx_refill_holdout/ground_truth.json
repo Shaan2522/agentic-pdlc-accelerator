@@ -1,0 +1,666 @@
+{
+  "_meta": {
+    "dataset": "rx_refill_holdout",
+    "version": 1,
+    "frozen": "2026-11-23",
+    "notes": [
+      "Held-out evaluation dataset: online prescription refills at a fictional community pharmacy. All data is synthetic.",
+      "Authored blind: the author did not read the system's source or see its output.",
+      "Manually authored ground truth. Do not regenerate from system output.",
+      "Document paths are relative to data/rx_refill_holdout/. Line numbers are 1-based and inclusive. Quotes are the source text with wrapped lines joined by a single space.",
+      "Untagged requirements have expected_id 'TBD' until the deterministic derived-ID rule is applied; elsewhere in this file they are referred to by their 'placeholder' value (TBD-4.10, TBD-4.11).",
+      "expected_impact items with outside_graph=true are not referenced by any HVE artifact, test or code; only a repository search can find them.",
+      "Test categories follow the stated definitions: any test that truly verifies a criterion of the changed requirement is 'direct', whether or not it declares the criterion ID.",
+      "expected_id of untagged requirements filled in before the freeze with ids.derived_requirement_id(source_document, section, line_start, line_end); placeholders TBD-4.10/TBD-4.11 elsewhere replaced by those IDs."
+    ],
+    "held_out": true,
+    "corrections": []
+  },
+  "source_document": "brd/RX_REFILL_BRD_v1.md",
+  "requirements": [
+    {
+      "id": "REQ-101",
+      "section": "4.1 Patient identity",
+      "line_start": 35,
+      "line_end": 36,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "Before a refill request is accepted, the patient must confirm a date of birth that matches the prescription record.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-101-01",
+          "line": 38,
+          "kind": "positive",
+          "text": "A refill request whose date of birth matches the prescription record is accepted for further checks."
+        },
+        {
+          "id": "AC-101-02",
+          "line": 39,
+          "kind": "negative",
+          "text": "A refill request whose date of birth does not match is refused with the reason \"identity-mismatch\"."
+        }
+      ]
+    },
+    {
+      "id": "REQ-102",
+      "section": "4.2 Remaining refills",
+      "line_start": 43,
+      "line_end": 44,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The system shall refuse a refill when the prescription has no refills remaining and shall decrease the remaining count each time a refill is accepted.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-102-01",
+          "line": 46,
+          "kind": "negative",
+          "text": "A request against a prescription with zero refills remaining is refused."
+        },
+        {
+          "id": "AC-102-02",
+          "line": 47,
+          "kind": "positive",
+          "text": "An accepted request reduces the prescription's refills remaining by exactly one."
+        }
+      ]
+    },
+    {
+      "id": "REQ-103",
+      "section": "4.3 Early-refill window",
+      "line_start": 51,
+      "line_end": 52,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A patient may request a refill no earlier than 7 days before the current supply end date.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-103-01",
+          "line": 54,
+          "kind": "boundary",
+          "text": "A request made exactly 7 days before the supply end date is accepted."
+        },
+        {
+          "id": "AC-103-02",
+          "line": 55,
+          "kind": "negative",
+          "text": "A request made 8 or more days before the supply end date is refused as too early."
+        },
+        {
+          "id": "AC-103-03",
+          "line": 56,
+          "kind": "negative",
+          "text": "A too-early refusal tells the patient the earliest date on which the refill can be requested."
+        }
+      ]
+    },
+    {
+      "id": "REQ-104",
+      "section": "4.4 Controlled medications",
+      "line_start": 60,
+      "line_end": 61,
+      "classification": "explicit",
+      "req_type": "compliance",
+      "quote": "Every refill of a controlled medication shall be reviewed by a pharmacist before it can be prepared for pickup.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-104-01",
+          "line": 63,
+          "kind": "positive",
+          "text": "An accepted refill of a controlled medication is placed in the pharmacist review queue rather than sent straight to preparation."
+        },
+        {
+          "id": "AC-104-02",
+          "line": 64,
+          "kind": "negative",
+          "text": "A controlled-medication order cannot be marked ready for pickup until a pharmacist has signed it off."
+        }
+      ]
+    },
+    {
+      "id": "REQ-105",
+      "section": "4.5 Ready-for-pickup notification",
+      "line_start": 68,
+      "line_end": 69,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "When an order is ready for pickup, the patient shall be notified on their preferred channel (SMS or email).",
+      "acceptance_criteria": [
+        {
+          "id": "AC-105-01",
+          "line": 71,
+          "kind": "positive",
+          "text": "When an order becomes ready, one notification is queued on the patient's preferred channel."
+        },
+        {
+          "id": "AC-105-02",
+          "line": 72,
+          "kind": "negative",
+          "text": "No notification is queued for a patient who has opted out of pickup messages."
+        }
+      ]
+    },
+    {
+      "id": "REQ-106",
+      "section": "4.6 Pickup hold",
+      "line_start": 76,
+      "line_end": 77,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A ready order shall be held at the branch for 10 days. An order not collected by then is returned to stock and the refill is given back to the prescription.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-106-01",
+          "line": 79,
+          "kind": "boundary",
+          "text": "An order on the 10th day after it became ready is still held for the patient."
+        },
+        {
+          "id": "AC-106-02",
+          "line": 80,
+          "kind": "positive",
+          "text": "An order still uncollected after its 10th day is returned to stock and the prescription's refills remaining goes up by one."
+        }
+      ]
+    },
+    {
+      "id": "REQ-107",
+      "section": "4.7 Decision audit",
+      "line_start": 84,
+      "line_end": 85,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The system shall keep an audit entry for every refill decision, holding the prescription number, the deciding actor (system or pharmacist), the time and the outcome.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-107-01",
+          "line": 87,
+          "kind": "positive",
+          "text": "Each accepted or refused refill request produces exactly one audit entry."
+        }
+      ]
+    },
+    {
+      "id": "REQ-108",
+      "section": "4.8 Ease of use",
+      "line_start": 91,
+      "line_end": 92,
+      "classification": "explicit",
+      "req_type": "non-functional",
+      "quote": "The refill journey should be simple enough for older patients to complete without help.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": "REQ-109",
+      "section": "4.9 Prescription expiry",
+      "line_start": 96,
+      "line_end": 96,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A refill shall not be accepted against a prescription that has expired.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-109-01",
+          "line": 98,
+          "kind": "negative",
+          "text": "A request made after the prescription's expiry date is refused."
+        },
+        {
+          "id": "AC-109-02",
+          "line": 99,
+          "kind": "boundary",
+          "text": "A request made on the expiry date itself is accepted."
+        }
+      ]
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-4cd94d84",
+      "placeholder": "TBD-4.10",
+      "section": "4.10 Notification privacy",
+      "line_start": 103,
+      "line_end": 103,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "Pickup notifications must not reveal the name of the medication.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-27f203e4",
+      "placeholder": "TBD-4.11",
+      "section": "4.11 Service hours",
+      "line_start": 107,
+      "line_end": 108,
+      "classification": "explicit",
+      "req_type": "non-functional",
+      "quote": "The patient portal must accept refill requests at any hour, including weekends and public holidays.",
+      "acceptance_criteria": []
+    }
+  ],
+  "non_requirements": [
+    {
+      "line": 17,
+      "line_end": 18,
+      "quote": "Under most dispensing agreements the pharmacy must absorb the cost of any refill it dispenses before the payer's permitted date",
+      "reason": "Commercial background explaining why timing matters. It uses 'must' but obliges the pharmacy's finances, not the system. Extracting it counts as a false positive."
+    }
+  ],
+  "quality_issues": [
+    {
+      "requirement": "REQ-108",
+      "issues": [
+        "vague-term",
+        "missing-threshold",
+        "no-acceptance-criteria"
+      ],
+      "note": "'simple enough' and 'older patients' are not measurable; no task-completion rate, time or test protocol is given."
+    },
+    {
+      "requirement": "REQ-102",
+      "issues": [
+        "multiple-behaviours"
+      ],
+      "optional": true,
+      "note": "Combines refusing at zero refills with decrementing on acceptance (advisory)."
+    },
+    {
+      "requirement": "REQ-106",
+      "issues": [
+        "multiple-behaviours"
+      ],
+      "optional": true,
+      "note": "Combines the hold period, return to stock and restoring the refill (advisory)."
+    },
+    {
+      "requirement": "REQ-X-27f203e4",
+      "issues": [
+        "no-acceptance-criteria"
+      ],
+      "optional": true,
+      "note": "Untagged availability obligation with no criteria and no availability target or maintenance allowance."
+    }
+  ],
+  "requirements_without_source_acs": [
+    "REQ-108",
+    "REQ-X-4cd94d84",
+    "REQ-X-27f203e4"
+  ],
+  "repository": "repo",
+  "hve_tasks": {
+    "HVE-TASK-021": {
+      "slug": "refill-eligibility",
+      "artifacts": [
+        "research",
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-101",
+        "REQ-102",
+        "REQ-103",
+        "REQ-107",
+        "REQ-109"
+      ],
+      "requirements_without_id_in_plan": [
+        "REQ-107"
+      ],
+      "review_outcome": "Defects found",
+      "planned_not_changed": [
+        "web/refill_form.js"
+      ]
+    },
+    "HVE-TASK-022": {
+      "slug": "pickup-and-controlled",
+      "artifacts": [
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-104",
+        "REQ-105",
+        "REQ-106",
+        "REQ-X-4cd94d84"
+      ],
+      "requirements_without_id_in_plan": [
+        "REQ-X-4cd94d84"
+      ],
+      "review_outcome": "Residual work",
+      "planned_not_changed": []
+    }
+  },
+  "review_findings": {
+    "HVE-TASK-021:RV-001": {
+      "severity": "high",
+      "requirements": [
+        "REQ-109"
+      ]
+    },
+    "HVE-TASK-021:RV-002": {
+      "severity": "medium",
+      "requirements": [
+        "REQ-103"
+      ]
+    },
+    "HVE-TASK-022:RV-001": {
+      "severity": "low",
+      "requirements": [
+        "REQ-106"
+      ]
+    }
+  },
+  "tests": {
+    "tests/test_eligibility.py::test_matching_dob_accepted": {
+      "criteria": [
+        "AC-101-01"
+      ],
+      "declared": true
+    },
+    "tests/test_eligibility.py::test_wrong_dob_rejected": {
+      "criteria": [
+        "AC-101-02"
+      ],
+      "declared": false
+    },
+    "tests/test_eligibility.py::test_no_refills_remaining_rejected": {
+      "criteria": [
+        "AC-102-01"
+      ],
+      "declared": true
+    },
+    "tests/test_eligibility.py::test_request_exactly_seven_days_before_supply_end_accepted": {
+      "criteria": [
+        "AC-103-01"
+      ],
+      "declared": false
+    },
+    "tests/test_eligibility.py::test_request_eight_days_early_rejected": {
+      "criteria": [
+        "AC-103-02"
+      ],
+      "declared": true
+    },
+    "tests/test_eligibility.py::test_early_rejection_names_earliest_date": {
+      "criteria": [
+        "AC-103-03"
+      ],
+      "declared": true
+    },
+    "tests/test_eligibility.py::test_expired_prescription_rejected": {
+      "criteria": [
+        "AC-109-01"
+      ],
+      "declared": true
+    },
+    "tests/test_eligibility.py::test_request_on_expiry_date_accepted": {
+      "criteria": [
+        "AC-109-02"
+      ],
+      "declared": false
+    },
+    "tests/test_review_and_pickup.py::test_controlled_refill_goes_to_pharmacist_queue": {
+      "criteria": [
+        "AC-104-01"
+      ],
+      "declared": true
+    },
+    "tests/test_review_and_pickup.py::test_controlled_refill_cannot_be_ready_without_signoff": {
+      "criteria": [
+        "AC-104-02"
+      ],
+      "declared": false
+    },
+    "tests/test_review_and_pickup.py::test_uncollected_order_returned_to_stock_after_hold": {
+      "criteria": [
+        "AC-106-02"
+      ],
+      "declared": true
+    },
+    "tests/test_notifications.py::test_ready_notification_queued": {
+      "criteria": [
+        "AC-105-01"
+      ],
+      "declared": true
+    },
+    "tests/test_notifications.py::test_phone_number_normalised_to_e164": {
+      "criteria": [],
+      "declared": false
+    },
+    "tests/test_api.py::test_accepted_refill_decrements_remaining": {
+      "criteria": [
+        "AC-102-02"
+      ],
+      "declared": false
+    },
+    "tests/test_api.py::test_every_decision_audited": {
+      "criteria": [
+        "AC-107-01"
+      ],
+      "declared": true
+    },
+    "tests/test_reminders.py::test_reminder_sent_seven_days_before_supply_end": {
+      "criteria": [],
+      "declared": false
+    }
+  },
+  "tests_note": "Declaration styles vary: docstring 'Verifies AC-...', @pytest.mark.verifies(...), and comments ('# AC-103-02', '# Covers AC-105-01'). test_uncollected_order_returned_to_stock_after_hold sweeps on day 11 only, so it does not verify the day-10 boundary AC-106-01.",
+  "failing_tests": [
+    "tests/test_eligibility.py::test_request_on_expiry_date_accepted"
+  ],
+  "failing_tests_note": "eligibility.check_eligibility refuses when requested_on >= expires_on; AC-109-02 requires acceptance on the expiry date.",
+  "orphan_tests": [
+    "tests/test_notifications.py::test_phone_number_normalised_to_e164",
+    "tests/test_reminders.py::test_reminder_sent_seven_days_before_supply_end"
+  ],
+  "missing_tests": [
+    "AC-105-02",
+    "AC-106-01"
+  ],
+  "missing_tests_note": "Source criteria with no test. The code implements both correctly; only the tests are missing.",
+  "inconsistencies": [
+    {
+      "id": "INC-1",
+      "kind": "time-window",
+      "requirement": "REQ-103",
+      "artifact": "web/refill_form.js",
+      "detail": "EARLIEST_REQUEST_DAYS = 10 and hint 'up to 10 days before you run out'; REQ-103 v1 and src/refills/config.py say 7 days."
+    },
+    {
+      "id": "INC-2",
+      "kind": "hold-period",
+      "requirement": "REQ-106",
+      "artifact": "api/openapi.yaml",
+      "detail": "Order.holdUntil description says ready orders are held for 14 days; REQ-106 and PICKUP_HOLD_DAYS say 10 days."
+    }
+  ],
+  "unit_ambiguities": [
+    {
+      "artifact": "api/openapi.yaml",
+      "detail": "x-early-refill-window: PT168H is a 168-hour duration; the BRD counts 7 calendar days in branch local time. Equal in length, but not the same rule near midnight or a DST change. Not a contradiction.",
+      "optional": true
+    }
+  ],
+  "change_scenarios": [
+    {
+      "change_request": "change_requests/CR-031.md",
+      "requirement": "REQ-103",
+      "from_version": 1,
+      "to_version": 2,
+      "criteria_modified": [
+        "AC-103-01",
+        "AC-103-02",
+        "AC-103-04"
+      ],
+      "criteria_unchanged": [
+        "AC-103-03"
+      ],
+      "criteria_note": "AC-103-01 and AC-103-02 change text; AC-103-04 is added.",
+      "constraint_changes": {
+        "early-refill-window-days": [
+          "7",
+          "5"
+        ],
+        "controlled-early-refill-window-days": [
+          "7 (same rule as other medications)",
+          "2"
+        ]
+      },
+      "stale_approvals": [
+        {
+          "requirement": "REQ-103",
+          "version": 1,
+          "reason": "approved v1 content hash differs from v2"
+        }
+      ],
+      "not_stale_approvals_note": "REQ-101 v1 and REQ-106 v1 are approved in decisions.json and are not changed by CR-031; reporting them stale is a false positive.",
+      "expected_impact": [
+        {
+          "label": "Approval",
+          "match": "REQ-103 v1",
+          "category": "direct",
+          "why": "v1 approval no longer covers v2"
+        },
+        {
+          "label": "HVETask",
+          "match": "HVE-TASK-021",
+          "category": "direct",
+          "why": "implemented REQ-103 v1 (plan step P01-T02)"
+        },
+        {
+          "label": "Source",
+          "match": "brd/RX_REFILL_BRD_v1.md",
+          "category": "direct",
+          "why": "BRD states the 7-day window"
+        },
+        {
+          "label": "ReviewFinding",
+          "match": "RV-002",
+          "category": "direct",
+          "why": "HVE-TASK-021 RV-002 is about the REQ-103 window in the portal form; its resolution condition must be re-assessed against 5/2 days"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_request_exactly_seven_days_before_supply_end_accepted",
+          "category": "direct",
+          "why": "verifies modified AC-103-01 at the old 7-day boundary (undeclared)"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_request_eight_days_early_rejected",
+          "category": "direct",
+          "why": "verifies modified AC-103-02 at the old 8-day boundary"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_early_rejection_names_earliest_date",
+          "category": "direct",
+          "why": "verifies AC-103-03 (unchanged) but hard-codes the earliest date 2026-10-24 computed with the 7-day window; breaks under v2"
+        },
+        {
+          "label": "PlanStep",
+          "match": "HVE-TASK-021 P01-T02",
+          "category": "indirect",
+          "why": "plan step that implemented the early-refill window"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/refills/eligibility.py",
+          "category": "indirect",
+          "why": "window check and too-early message; needs the new controlled-medication rule"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/refills/config.py",
+          "category": "indirect",
+          "why": "EARLY_REFILL_WINDOW_DAYS = 7; needs 5 plus a controlled value of 2"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "web/refill_form.js",
+          "category": "indirect",
+          "why": "listed by plan step P01-T02; client-side window constant (10) gates the submit button"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_controlled_refill_goes_to_pharmacist_queue",
+          "category": "possible",
+          "why": "requests a controlled refill 4 days before supply end; refused under the new 2-day controlled rule"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_reminder_sent_seven_days_before_supply_end",
+          "category": "possible",
+          "why": "asserts the 7-day reminder that would invite patients to order before the new window opens"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/refills/reminders.py",
+          "category": "possible",
+          "why": "REMINDER_LEAD hard-codes 7 days independently of config; reminders would arrive before refills can be requested"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "api/openapi.yaml",
+          "category": "possible",
+          "why": "422 description says 'more than 7 days' and x-early-refill-window is PT168H"
+        },
+        {
+          "label": "Document",
+          "match": "docs/patient-help.md",
+          "category": "possible",
+          "why": "patient help says refills can be ordered from 7 days before the supply runs out",
+          "outside_graph": true
+        },
+        {
+          "label": "Document",
+          "match": "docs/pharmacy-counter-guide.md",
+          "category": "possible",
+          "why": "counter guide says 'one week before' and that controlled medications follow the same rule",
+          "outside_graph": true
+        }
+      ],
+      "not_impacted": [
+        "test_matching_dob_accepted",
+        "test_wrong_dob_rejected",
+        "test_no_refills_remaining_rejected",
+        "test_expired_prescription_rejected",
+        "test_request_on_expiry_date_accepted",
+        "test_accepted_refill_decrements_remaining",
+        "test_every_decision_audited",
+        "test_controlled_refill_cannot_be_ready_without_signoff",
+        "test_uncollected_order_returned_to_stock_after_hold",
+        "test_ready_notification_queued",
+        "test_phone_number_normalised_to_e164",
+        "src/refills/api.py",
+        "src/refills/audit.py",
+        "src/refills/pickup.py",
+        "src/refills/notifications.py",
+        "src/refills/review_queue.py",
+        "HVE-TASK-022",
+        "HVE-TASK-021 P01-T01",
+        "HVE-TASK-021 P02-T01",
+        "docs/release-notes.md"
+      ],
+      "not_impacted_note": "The eligibility tests that are not impacted call check_eligibility, which will change, but their request dates (3 days before supply end, or refused earlier by identity, expiry or refill count) give the same result under v2.",
+      "contradictions_after_change": {
+        "src/refills/config.py": [
+          "early-refill-window"
+        ],
+        "web/refill_form.js": [
+          "early-refill-window"
+        ],
+        "api/openapi.yaml": [
+          "early-refill-window"
+        ],
+        "docs/patient-help.md": [
+          "early-refill-window"
+        ],
+        "docs/pharmacy-counter-guide.md": [
+          "early-refill-window",
+          "controlled-early-refill-window"
+        ]
+      }
+    }
+  ]
+}

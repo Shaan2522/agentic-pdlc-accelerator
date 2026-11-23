@@ -624,3 +624,37 @@ class HandoffOut(BaseModel):
     checked_by: str | None
     checked_at: str | None
     simulator_command: str = Field(description="Demo only: the command that plays HVE Core's part (simulated)")
+
+
+class MetricRow(BaseModel):
+    label: str
+    value: str
+    target: str | None = Field(description="Spec §12 target, when the metric has one")
+    met: bool | None = Field(description="Whether the target is met; null for metrics without a target")
+
+
+class EvaluationResultOut(BaseModel):
+    provider: str
+    model: str | None
+    evaluated_at: str | None
+    all_targets_met: bool
+    ground_truth_sha256: str | None = Field(description="Ground truth the result was scored against")
+    rows: list[MetricRow]
+    impact_missed: list[str]
+    impact_unexpected: list[str]
+    llm_calls: int
+    llm_warnings: int
+
+
+class EvaluationDatasetOut(BaseModel):
+    name: str
+    held_out: bool = Field(description="Authored blind and frozen before the system first ran on it")
+    frozen: str | None
+    ground_truth_sha256: str
+    notes: list[str]
+    first_runs: list[EvaluationResultOut] = Field(description="Tracked first run per provider (held-out score)")
+    latest: list[EvaluationResultOut] = Field(description="Most recent run per provider (local, gitignored)")
+
+
+class EvaluationRunIn(BaseModel):
+    dataset: str = Field(description="Dataset name under data/, e.g. kyc_poc")

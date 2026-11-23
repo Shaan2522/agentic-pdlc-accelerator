@@ -1,0 +1,26 @@
+{
+  "_note": "Commit history replayed by scripts/build_sample_repo.py when it builds build/rx_refill_holdout_repo. Subjects reference HVE task IDs and plan steps.",
+  "expected_failures": 1,
+  "commits": [
+    {"subject": "chore: refill service scaffold, prescription model, reminder job and portal form",
+     "paths": ["pytest.ini", "src/refills/__init__.py", "src/refills/models.py", "src/refills/reminders.py",
+               "tests/test_reminders.py", "web/refill_form.js", "api/openapi.yaml"],
+     "date": "2026-11-01T09:00:00+00:00"},
+    {"subject": "HVE-TASK-021 P01-T01 P01-T02: eligibility checks for identity, expiry, refills and early-refill window",
+     "paths": ["src/refills/config.py", "src/refills/eligibility.py", "tests/test_eligibility.py"],
+     "date": "2026-11-05T10:00:00+00:00"},
+    {"subject": "HVE-TASK-021 P02-T01: refill request handler with decision records",
+     "paths": ["src/refills/api.py", "src/refills/audit.py", "tests/test_api.py"],
+     "date": "2026-11-05T15:00:00+00:00"},
+    {"subject": "HVE-TASK-022 P01-T01 P01-T03: pharmacist review queue and pickup hold sweep",
+     "paths": ["src/refills/review_queue.py", "src/refills/pickup.py", "tests/test_review_and_pickup.py"],
+     "date": "2026-11-07T10:00:00+00:00"},
+    {"subject": "HVE-TASK-022 P01-T02: ready-for-pickup messages",
+     "paths": ["src/refills/notifications.py", "tests/test_notifications.py"],
+     "date": "2026-11-07T14:00:00+00:00"},
+    {"subject": "docs: HVE RPI tracking artifacts", "paths": [".copilot-tracking"],
+     "date": "2026-11-08T09:00:00+00:00"},
+    {"subject": "docs: patient help, counter staff guide and release notes", "paths": ["docs"],
+     "date": "2026-11-08T11:00:00+00:00"}
+  ]
+}

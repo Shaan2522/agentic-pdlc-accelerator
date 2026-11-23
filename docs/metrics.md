@@ -46,6 +46,33 @@ It runs once per LLM provider (`offline`, `groq`, `azure`). Results are written 
 | 14 | Quality-rule recall | required GT quality issue | TP = rule reported (`no-acceptance-criteria` ≙ `untestable`) | TP / required | — |
 | 15 | **Time to RTM + impact report** | wall-clock seconds | automated time measured by the evaluator | — | **≥ 50% reduction** vs. manual |
 
+## Held-out dataset (step 15)
+
+The development dataset (`data/kyc_poc`) was written by the same team as the system, so its scores
+show only that the mechanisms work on that scenario. A second dataset measures generalisation. It
+follows this protocol:
+
+1. **Authored blind.** A separate author wrote the BRD, change request, repository, HVE artifacts and
+   ground truth. The author read only the input formats (`docs/hve-format.md`, the change-request
+   format), this file, and `data/kyc_poc` as a format example. The author did not read the system's
+   source or tests, and did not run the system.
+2. **Frozen before the first run.** The ground truth has `_meta.held_out: true`. It was committed
+   before the system ever ran on the dataset. Only one field was filled in after authoring and before
+   that commit: the `expected_id` of untagged requirements, computed with the documented ID rule
+   (`ids.derived_requirement_id`). That field is a matching key only; requirements without an ID are
+   scored by line span.
+3. **First run recorded and never overwritten.** `python eval/evaluate.py --dataset data/<name>
+   --record-first-run` writes `eval/holdout/<name>/first-run-<provider>.json`, which is tracked in git.
+   It refuses to overwrite an existing file. That file holds the held-out score.
+4. **Fixes come after, and are labelled as such.** Results after a code change made in response to
+   the held-out run are reported as "after fixes". They are no longer held-out evidence. Changing the
+   ground truth after the freeze is allowed only to correct a factual error against the dataset's own
+   files, never to match system output. Every such correction is listed with its reason in
+   `_meta.corrections`.
+
+The ground-truth file's sha256 (line endings normalised) is stored with every result, so a result
+can always be tied to the exact ground truth it was scored against.
+
 ## Notes and limitations
 
 - **Metric 15 — time reduction.** The evaluator measures only the automated time. The manual baseline has to come from a timed exercise in which an analyst builds the RTM and the CR-002 impact list by hand from the same artifacts. That exercise has **not** been performed, so the reduction is reported as *not measured*. Never present an estimate as a measurement.

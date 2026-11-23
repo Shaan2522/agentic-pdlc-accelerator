@@ -40,6 +40,8 @@ export type AgentProposal = S["AgentProposalOut"];
 export type ProposalDecision = S["ProposalDecision"];
 export type Handoff = S["HandoffOut"];
 export type ClosureCheck = S["ClosureCheckOut"];
+export type EvaluationDataset = S["EvaluationDatasetOut"];
+export type EvaluationResult = S["EvaluationResultOut"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -126,6 +128,9 @@ export const api = {
     request<Handoff>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/handoff`, { method: "POST", body: JSON.stringify({ actor }) }),
   closureCheck: (projectId: string, crId: string, actor: string) =>
     request<Handoff>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/handoff/check`, { method: "POST", body: JSON.stringify({ actor }) }),
+  evaluation: () => request<EvaluationDataset[]>(`/api/evaluation`),
+  runEvaluation: (dataset: string) =>
+    request<EvaluationDataset>(`/api/evaluation/runs`, { method: "POST", body: JSON.stringify({ dataset }) }),
   packageUrl: (projectId: string, crId: string, fmt: "json" | "md") =>
     `${p(projectId)}/change-requests/${encodeURIComponent(crId)}/package${fmt === "md" ? ".md" : ""}`,
 };

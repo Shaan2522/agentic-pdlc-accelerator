@@ -1822,6 +1822,73 @@
         }
       }
     },
+    "/api/evaluation": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Evaluation Overview",
+        "operationId": "evaluation_overview_api_evaluation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationDatasetOut"
+                  },
+                  "type": "array",
+                  "title": "Response Evaluation Overview Api Evaluation Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evaluation/runs": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Run Evaluation",
+        "description": "Run the deterministic offline evaluation (about a second). LLM providers run from the CLI only.",
+        "operationId": "run_evaluation_api_evaluation_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationDatasetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/findings": {
       "get": {
         "tags": [
@@ -3684,6 +3751,171 @@
         ],
         "title": "Dashboard"
       },
+      "EvaluationDatasetOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "held_out": {
+            "type": "boolean",
+            "title": "Held Out",
+            "description": "Authored blind and frozen before the system first ran on it"
+          },
+          "frozen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen"
+          },
+          "ground_truth_sha256": {
+            "type": "string",
+            "title": "Ground Truth Sha256"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "first_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationResultOut"
+            },
+            "type": "array",
+            "title": "First Runs",
+            "description": "Tracked first run per provider (held-out score)"
+          },
+          "latest": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationResultOut"
+            },
+            "type": "array",
+            "title": "Latest",
+            "description": "Most recent run per provider (local, gitignored)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "held_out",
+          "frozen",
+          "ground_truth_sha256",
+          "notes",
+          "first_runs",
+          "latest"
+        ],
+        "title": "EvaluationDatasetOut"
+      },
+      "EvaluationResultOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated At"
+          },
+          "all_targets_met": {
+            "type": "boolean",
+            "title": "All Targets Met"
+          },
+          "ground_truth_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ground Truth Sha256",
+            "description": "Ground truth the result was scored against"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "impact_missed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Impact Missed"
+          },
+          "impact_unexpected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Impact Unexpected"
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls"
+          },
+          "llm_warnings": {
+            "type": "integer",
+            "title": "Llm Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "evaluated_at",
+          "all_targets_met",
+          "ground_truth_sha256",
+          "rows",
+          "impact_missed",
+          "impact_unexpected",
+          "llm_calls",
+          "llm_warnings"
+        ],
+        "title": "EvaluationResultOut"
+      },
+      "EvaluationRunIn": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset",
+            "description": "Dataset name under data/, e.g. kyc_poc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset"
+        ],
+        "title": "EvaluationRunIn"
+      },
       "FileEvidence": {
         "properties": {
           "path": {
@@ -4671,6 +4903,50 @@
           "updated_at"
         ],
         "title": "LinkOut"
+      },
+      "MetricRow": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "Spec \u00a712 target, when the metric has one"
+          },
+          "met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Met",
+            "description": "Whether the target is met; null for metrics without a target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "target",
+          "met"
+        ],
+        "title": "MetricRow"
       },
       "ProjectCreate": {
         "properties": {

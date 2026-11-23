@@ -3,6 +3,7 @@ import {
   ArrowsLeftRight,
   ClockCounterClockwise,
   Robot,
+  ChartBar,
   Detective,
   FlowArrow,
   GitPullRequest,
@@ -56,6 +57,10 @@ const NAV: { group: string; items: { to: string; label: string; icon: Icon }[] }
       { to: "/findings", label: "Findings", icon: WarningCircle },
       { to: "/audit", label: "Audit log", icon: ClockCounterClockwise },
     ],
+  },
+  {
+    group: "Evaluation",
+    items: [{ to: "/evaluation", label: "Evaluation", icon: ChartBar }],
   },
 ];
 const FLAT = NAV.flatMap((g) => g.items);

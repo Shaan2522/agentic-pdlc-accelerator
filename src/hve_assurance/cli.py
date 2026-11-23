@@ -102,15 +102,24 @@ def demo(
 def evaluate(
     llm: str = typer.Option("offline", help="offline | groq | azure"),
     dataset: Path = typer.Option(DEFAULT_DATASET, help="Dataset root with ground_truth.json."),
+    record_first_run: bool = typer.Option(False, help="Record the tracked first run of a held-out dataset "
+                                                       "(eval/holdout/; never overwritten)."),
 ) -> None:
     """Evaluate against the ground truth (metric definitions in docs/metrics.md)."""
-    from hve_assurance.evaluation import evaluate as run_eval, render_table
+    from datetime import datetime, timezone
+
+    from hve_assurance.evaluation import evaluate as run_eval, render_table, save_result
 
     try:
         result = run_eval(dataset, llm)
-    except ValueError as exc:
+        result["evaluated_at"] = datetime.now(timezone.utc).isoformat()
+        written = save_result(result, record_first_run=record_first_run)
+    except (ValueError, FileExistsError) as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
+    typer.echo(f"Dataset: {result['dataset']} ({'held-out' if result['held_out'] else 'development'})")
+    for p in written:
+        typer.echo(f"wrote {p}")
     typer.echo(render_table([result]))
     typer.echo("ALL TARGETS MET" if result["all_targets_met"] else f"TARGETS MISSED: {result['target_checks']}")
     raise typer.Exit(code=0 if result["all_targets_met"] else 1)

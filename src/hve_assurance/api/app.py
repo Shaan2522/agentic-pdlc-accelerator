@@ -773,6 +773,31 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         request.app.state.graph.sync(session, project.id)
         return _handoff_out(cr, h)
 
+    # ---- evaluation (step 15: development and held-out datasets)
+    @app.get("/api/evaluation", response_model=list[s.EvaluationDatasetOut], tags=["evaluation"])
+    def evaluation_overview():
+        from hve_assurance import evaluation as ev
+
+        return [_dataset_out(d, ev.first_runs(d["name"]), ev.latest_results(d["name"])) for d in ev.list_datasets()]
+
+    @app.post("/api/evaluation/runs", response_model=s.EvaluationDatasetOut, status_code=201, tags=["evaluation"])
+    def run_evaluation(body: s.EvaluationRunIn):
+        """Run the deterministic offline evaluation (about a second). LLM providers run from the CLI only."""
+        from datetime import datetime, timezone
+
+        from hve_assurance import evaluation as ev
+
+        d = next((x for x in ev.list_datasets() if x["name"] == body.dataset), None)
+        if d is None:
+            raise HTTPException(404, f"Dataset {body.dataset} not found")
+        try:
+            result = ev.evaluate(d["path"], "offline")
+        except (FileNotFoundError, ValueError, KeyError) as exc:
+            raise HTTPException(422, f"Evaluation failed: {exc}") from exc
+        result["evaluated_at"] = datetime.now(timezone.utc).isoformat()
+        ev.save_result(result)
+        return _dataset_out(d, ev.first_runs(d["name"]), ev.latest_results(d["name"]))
+
     # ---- findings / audit
     @app.get("/api/projects/{project_id}/findings", response_model=list[s.FindingOut], tags=["assurance"])
     def list_findings(project: Project = Depends(get_project), session: Session = Depends(get_session)):
@@ -806,6 +831,24 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
                                .order_by(AuditLog.id.desc()).limit(limit))
         return [s.AuditOut(id=r.id, at=r.at.isoformat(), actor=r.actor, action=r.action, target_type=r.target_type,
                            target_key=r.target_key, before=r.before, after=r.after, comment=r.comment) for r in rows]
+
+
+def _result_out(r: dict) -> s.EvaluationResultOut:
+    from hve_assurance.evaluation import metric_rows
+
+    imp = r.get("metrics", {}).get("impact", {})
+    return s.EvaluationResultOut(provider=r["provider"], model=r.get("model"), evaluated_at=r.get("evaluated_at"),
+                                 all_targets_met=bool(r.get("all_targets_met")),
+                                 ground_truth_sha256=r.get("ground_truth_sha256"),
+                                 rows=[s.MetricRow(**row) for row in metric_rows(r)],
+                                 impact_missed=imp.get("missed", []), impact_unexpected=imp.get("unexpected", []),
+                                 llm_calls=r.get("llm_calls", 0), llm_warnings=len(r.get("llm_warnings", [])))
+
+
+def _dataset_out(d: dict, first: list[dict], latest: list[dict]) -> s.EvaluationDatasetOut:
+    return s.EvaluationDatasetOut(name=d["name"], held_out=d["held_out"], frozen=d["frozen"],
+                                  ground_truth_sha256=d["ground_truth_sha256"], notes=d["notes"],
+                                  first_runs=[_result_out(r) for r in first], latest=[_result_out(r) for r in latest])
 
 
 def _agent_out(r: AgentRunRow) -> s.AgentRunOut:
