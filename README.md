@@ -133,6 +133,8 @@ Results. Groq (2026-11-20) uses `openai/gpt-oss-120b`, measured on two fresh run
 
 The offline results hold without git history (`--repo data/kyc_poc/repo`). The change step includes the impact-analyst agent; on Azure all three agents also ran live (`hve-assurance demo --llm azure`): the trace investigator assessed 6 proposed links (all verified), drafted tests for AC-018-01/02 and reviewed the orphan test, and the impact analyst found the same two out-of-graph documents with verified citations.
 
+A live re-run on Groq (`openai/gpt-oss-120b`, 2026-11-23, response cache off) gave the same deterministic results (10 requirements, 97 links, RTM 2 green / 2 amber / 6 red). The requirements analyst proposed nothing new, and the impact analyst found the same two documents with verified citations. The trace investigator assessed all 6 proposed links as supported and reviewed the orphan test, but drafted **no** tests. On one item Groq rejected the model's `submit` call three times in a row, because the model left out required fields (`verdict`, `rationale`, `evidence`). That item was recorded as not investigated and the run continued, as designed. The run then used up Groq's free 200k-tokens-per-day quota, so the cause for the second draft could not be traced the same day. Azure `gpt-4.1` drafts both tests, and every check on them passes.
+
 **What the first Groq run taught us.**
 - In its first run, Groq extracted the BRD in one call and returned only 6 of the 10 requirements. The JSON was valid, which strict mode guarantees, but incomplete, which strict mode doesn't prevent.
 - As a result, missing-test detection fell to 0%, because REQ-018 (the requirement with the missing tests) was never extracted.
@@ -232,6 +234,10 @@ The orchestrator ([hve_orchestrator.py](src/hve_assurance/hve_orchestrator.py), 
 | Source document | no | flagged while the BRD still states the superseded wording |
 
 The verdict is `open`, `awaiting-human` (only the approval is missing) or `closed`. Every handoff and check is audited, and the **HVE handoffs** page lists them.
+
+From the command line, on the same system of record: `hve-assurance handoff CR-002 --actor <name>` and `hve-assurance closure-check CR-002 --actor <name>`. The check prints each item and exits 0 only when the change is closed (3 otherwise), so it can gate a pipeline.
+
+The source-document advisory clears when a business analyst brings the BRD in line with the change: re-ingesting a BRD that states the new wording creates no new version and drops the finding (covered by a test). The bundled sample keeps the v1 wording on purpose, because every demo and the evaluation start from it.
 
 Two human rules support it. A stale link clears only when its evidence changes, so it can never be confirmed back; a person may **reject** it when it no longer applies, such as the link to the task that implemented the old version. And an older approval stops counting as stale once a person approves the current content.
 

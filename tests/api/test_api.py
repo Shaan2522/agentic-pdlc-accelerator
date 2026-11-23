@@ -678,3 +678,39 @@ def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
     assert c.get(f"{P}/handoffs").json()[0]["verdict"] == "closed"
     actions = [a["action"] for a in c.get(f"{P}/audit").json()]
     assert {"repository-workspace-created", "hve-handoff", "hve-closure-check", "link-reject"} <= set(actions)
+
+
+def test_updating_the_brd_after_a_change_clears_source_outdated(client):
+    """A business analyst brings the BRD in line with CR-002: no new version, and the advisory clears."""
+    work = REPO_ROOT / ".workspace" / "test-datasets" / uuid.uuid4().hex[:8]
+    try:
+        src = REPO_ROOT / "data" / "kyc_poc"
+        for d in ("brd", "change_requests", "repo"):
+            shutil.copytree(src / d, work / d)
+        rel = work.relative_to(REPO_ROOT).as_posix()
+        assert client.post("/api/projects", json={"id": "BRD", "name": "b", "dataset_path": rel,
+                                                  "repo_path": f"{rel}/repo"}).status_code == 201
+        client.post("/api/projects/BRD/runs", json={})
+        client.post("/api/projects/BRD/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+        client.post("/api/projects/BRD/runs", json={})
+        kinds = lambda: {f["kind"] for f in client.get("/api/projects/BRD/findings").json()     # noqa: E731
+                         if "REQ-014" in f["artifact_ids"]}
+        assert "source-outdated" in kinds()
+
+        brd = work / "brd" / "KYC_BRD_v1.md"
+        text = brd.read_text(encoding="utf-8")
+        for old, new in [
+            ("in PDF format with a maximum file size of\n5 MB per file.",
+             "in PDF, JPG or PNG format with a maximum file size of\n10 MB per file."),
+            ("A valid PDF smaller than or equal to 5 MB is accepted.",
+             "A valid PDF, JPG or PNG document smaller than or equal to 10 MB is accepted."),
+            ("A PDF larger than 5 MB is rejected.", "A document larger than 10 MB is rejected."),
+            ("A non-PDF document is rejected.", "A document that is not PDF, JPG or PNG is rejected.")]:
+            assert old in text, old
+            text = text.replace(old, new)
+        brd.write_text(text, encoding="utf-8")
+        client.post("/api/projects/BRD/runs", json={})
+        assert "source-outdated" not in kinds()
+        assert client.get("/api/projects/BRD/requirements/REQ-014").json()["requirement"]["version"] == 2   # no v3
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

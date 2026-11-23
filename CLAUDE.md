@@ -45,6 +45,8 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 - Handoff file: `.copilot-tracking/handoff/YYYY-MM-DD/<cr>-change-package.{md,json}` (ignored by the RPI parser and the code scanner).
 - Projects on the bundled sample get a git clone under `build/hve_workspace/<project>-<id>` (`HVE_WORKSPACE_DIR`), which becomes `project.repo_path`. Never hand off into `data/` or `build/kyc_poc_repo`.
 - HVE Core itself is **simulated** by `scripts/hve_core_simulator.py` with the prepared set in `data/kyc_poc/hve_simulation/CR-002/`. Keep it labelled as a simulation everywhere.
+- CLI: `hve-assurance handoff <CR> --actor <name>` and `hve-assurance closure-check <CR> --actor <name>` (exit 0 only when closed).
+- Never edit `data/kyc_poc/brd/KYC_BRD_v1.md` to "fix" the source-outdated advisory: v1 is the baseline of every demo and the evaluation.
 - A stale link can be **rejected** by a person (it no longer applies) but never confirmed. An older approval stops counting as stale once the current content hash is approved.
 
 ## Invariants (never break these)

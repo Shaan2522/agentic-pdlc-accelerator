@@ -193,6 +193,86 @@ def db_upgrade() -> None:
     typer.echo(f"Migrated {info['backend']} database {info['database']!r} to head")
 
 
+def _orchestration(project_id: str, cr_id: str):
+    """Open the system of record for a handoff command (migrated, project and change request looked up)."""
+    from hve_assurance.api import handoff_service as hs
+    from hve_assurance.db.models import Project
+    from hve_assurance.db.session import Database, describe, ping
+
+    db = Database()
+    if not ping(db.engine):
+        info = describe(db.engine)
+        typer.secho(f"Error: cannot connect to {info['backend']} database {info['database']!r}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    db.migrate()
+    return db, hs, Project
+
+
+def _print_handoff(h, cr_id: str) -> None:
+    marks = {"pass": "met", "fail": "GAP", "human": "needs a person", "warn": "advisory"}
+    typer.echo(f"{cr_id}: stage {h.stage} | verdict {h.verdict or 'not checked'} | workspace {h.workspace}")
+    for c in h.checks or []:
+        typer.echo(f"  [{marks[c['status']]}] {c['title']}{'' if c['blocking'] else ' (advisory)'}")
+        if c["status"] != "pass":
+            for d in c["details"][:5]:
+                typer.echo(f"      - {d}")
+            if c["action"]:
+                typer.echo(f"      next: {c['action']}")
+
+
+@app.command()
+def handoff(cr_id: str = typer.Argument(..., help="Applied change request, e.g. CR-002"),
+            actor: str = typer.Option(..., help="Who hands it off (written to the audit log)"),
+            project: str = typer.Option("KYC-POC", help="Project ID")) -> None:
+    """Hand an applied change request's package to HVE Core (writes it into the project's repository workspace)."""
+    from hve_assurance.api.service import ChangeRequestConflict
+    from hve_assurance.graph.sync import GraphSync
+
+    db, hs, Project = _orchestration(project, cr_id)
+    with db.session() as s:
+        p = s.get(Project, project)
+        if p is None:
+            raise typer.BadParameter(f"Project {project} not found", param_hint="--project")
+        try:
+            h = hs.hand_off(s, p, hs.get_change_request(s, p, cr_id), actor)
+        except (LookupError, ChangeRequestConflict) as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(f"Handed {cr_id} to HVE Core: {h.workspace}/{h.handoff_paths[0]}")
+        typer.echo(f"Run rpi-research on that file. Demo only (simulated HVE Core): "
+                   f"python scripts/hve_core_simulator.py --workspace {h.workspace} --cr {cr_id}")
+        GraphSync().sync(s, project)
+
+
+@app.command("closure-check")
+def closure_check(cr_id: str = typer.Argument(..., help="Handed-off change request, e.g. CR-002"),
+                  actor: str = typer.Option(..., help="Who runs the check (written to the audit log)"),
+                  project: str = typer.Option("KYC-POC", help="Project ID"),
+                  provider: str | None = typer.Option(None, help="AI provider for re-ingestion (default: the project's)")) -> None:
+    """Re-ingest the workspace and check the change package's definition of done. Exit code 0 only when closed."""
+    from hve_assurance.api.service import ChangeRequestConflict
+    from hve_assurance.graph.sync import GraphSync
+
+    db, hs, Project = _orchestration(project, cr_id)
+    with db.session() as s:
+        p = s.get(Project, project)
+        if p is None:
+            raise typer.BadParameter(f"Project {project} not found", param_hint="--project")
+        try:
+            cr = hs.get_change_request(s, p, cr_id)
+            h = hs.get_handoff(s, p, cr)
+            if h is None:
+                raise ChangeRequestConflict(f"{cr_id} has not been handed off yet (hve-assurance handoff {cr_id})")
+            h = hs.check_closure(s, p, cr, h, actor, provider)
+        except (LookupError, ChangeRequestConflict) as exc:
+            typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+        _print_handoff(h, cr_id)
+        GraphSync().sync(s, project)
+        verdict = h.verdict
+    raise typer.Exit(0 if verdict == "closed" else 3)
+
+
 @app.command()
 def openapi(out: Path = typer.Option(REPO_ROOT / "web" / "openapi.json", help="Where to write the schema.")) -> None:
     """Write the OpenAPI schema (used to generate the React client types)."""
