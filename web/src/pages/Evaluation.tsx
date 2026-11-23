@@ -1,4 +1,4 @@
-﻿import { ArrowsClockwise, CheckCircle, Info, LockSimple, Flask, XCircle } from "@phosphor-icons/react";
+import { ArrowsClockwise, CheckCircle, Info, LockSimple, Flask, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type EvaluationDataset, type EvaluationResult } from "../api/client";
 import { QueryState } from "../components/NeedsIngestion";
@@ -37,8 +37,8 @@ function ResultCard({ r, kind }: { r: EvaluationResult; kind: "first" | "latest"
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {kind === "first" ? "First run, recorded before any change" : "Latest run"}
-        {r.evaluated_at && ` Â· ${new Date(r.evaluated_at).toLocaleString()}`}
-        {r.llm_calls > 0 && ` Â· ${r.llm_calls} LLM calls`}
+        {r.evaluated_at && ` · ${new Date(r.evaluated_at).toLocaleString()}`}
+        {r.llm_calls > 0 && ` · ${r.llm_calls} LLM calls`}
       </p>
       <dl className="mt-3 divide-y divide-border text-sm">
         {r.rows.map((row) => (
@@ -57,10 +57,10 @@ function ResultCard({ r, kind }: { r: EvaluationResult; kind: "first" | "latest"
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer py-1 text-secondary">Impact differences from the ground truth</summary>
           {r.impact_missed.length > 0 && (
-            <p className="mt-1 break-words"><span className="font-semibold">Missed: </span>{r.impact_missed.join(" Â· ")}</p>
+            <p className="mt-1 break-words"><span className="font-semibold">Missed: </span>{r.impact_missed.join(" · ")}</p>
           )}
           {r.impact_unexpected.length > 0 && (
-            <p className="mt-1 break-words"><span className="font-semibold">Not in the ground truth: </span>{r.impact_unexpected.join(" Â· ")}</p>
+            <p className="mt-1 break-words"><span className="font-semibold">Not in the ground truth: </span>{r.impact_unexpected.join(" · ")}</p>
           )}
         </details>
       )}
@@ -83,13 +83,13 @@ function DatasetBlock({ d }: { d: EvaluationDataset }) {
           {d.held_out ? <Pill tone="violet">Held-out: authored blind</Pill> : <Pill>Development dataset</Pill>}
         </h2>
         <button type="button" className="btn-secondary" onClick={() => run.mutate()} disabled={run.isPending}>
-          <ArrowsClockwise size={16} aria-hidden /> {run.isPending ? "Runningâ€¦" : "Run offline evaluation"}
+          <ArrowsClockwise size={16} aria-hidden /> {run.isPending ? "Running…" : "Run offline evaluation"}
         </button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Ground truth frozen {d.frozen ?? "(date not recorded)"} Â· sha256 <code className="break-all">{d.ground_truth_sha256.slice(0, 12)}</code>
+        Ground truth frozen {d.frozen ?? "(date not recorded)"} · sha256 <code className="break-all">{d.ground_truth_sha256.slice(0, 12)}</code>
         {d.held_out &&
-          " Â· The first run per provider is kept in git and never overwritten: it is the honest held-out score. Later runs may reflect fixes made after seeing it."}
+          " · The first run per provider is kept in git and never overwritten: it is the honest held-out score. Later runs may reflect fixes made after seeing it."}
       </p>
       {run.error && <ErrorBox error={run.error} />}
       {d.first_runs.length === 0 && d.latest.length === 0 ? (
@@ -99,7 +99,9 @@ function DatasetBlock({ d }: { d: EvaluationDataset }) {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {d.first_runs.map((r) => <ResultCard key={`first-${r.provider}`} r={r} kind="first" />)}
-          {d.latest.map((r) => <ResultCard key={`latest-${r.provider}`} r={r} kind="latest" />)}
+          {d.latest
+            .filter((r) => !d.first_runs.some((f) => f.provider === r.provider && f.evaluated_at === r.evaluated_at))
+            .map((r) => <ResultCard key={`latest-${r.provider}`} r={r} kind="latest" />)}
         </div>
       )}
     </section>

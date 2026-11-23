@@ -40,7 +40,7 @@ Prerequisites: Python 3.12+ (developed on 3.14), Node 20+ (developed on 24), and
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"     # Linux/macOS: .venv/bin/python
-python scripts/build_sample_repo.py                  # sample repo with git history + JUnit results
+python scripts/build_sample_repo.py --all            # sample repos (both datasets) with git history + JUnit results
 (cd web && npm ci && npm run build)                  # React app -> web/dist
 
 # run the API, which also serves the web app. SQLite is used when no DATABASE_URL is set.
@@ -111,7 +111,7 @@ Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.works
 ## Evaluation (spec §12)
 
 Metric definitions were fixed before the evaluator was written: [docs/metrics.md](docs/metrics.md).
-Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`). Results per provider are written to `eval/results/`.
+Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`), adding `--dataset data/rx_refill_holdout` for the held-out dataset. Results per dataset and provider are written to `eval/results/<dataset>/`. The **Evaluation** page shows both datasets side by side, and can run the offline evaluation.
 
 Results. Groq (2026-11-20) uses `openai/gpt-oss-120b`, measured on two fresh runs (cache cleared) with identical results. Azure (2026-11-23) uses a `gpt-4.1` deployment (`gpt-4.1-2025-04-14`) on a fresh run (0 cache hits):
 
@@ -147,8 +147,45 @@ A live re-run on Groq (`openai/gpt-oss-120b`, 2026-11-23, response cache off) ga
 **Read these numbers with care.**
 - The dataset is small: 10 requirements, 13 tests, 1 change request.
 - The same team wrote the ground truth and the system, although the ground truth was written first, with a reason for every expected impact item.
-- The scores show the mechanisms work end to end on this scenario. They do not show generalisation.
+- The scores show the mechanisms work end to end on this scenario. They do not show generalisation: that is what the held-out dataset below is for.
 - The time reduction needs a timed manual exercise, which has not been run. No estimate is presented as a measurement.
+
+### Held-out dataset (step 15)
+
+`data/rx_refill_holdout` is a pharmacy repeat-prescription service. It has 11 requirements, 16 criteria and 16 tests, with 1 failing test, 2 orphan tests and 2 untested criteria. Two inconsistencies are seeded, both day counts. CR-031 shortens the early-refill window from 7 days to 5 and adds a 2-day rule for controlled medications, with 17 expected impact items.
+
+It was **authored blind**: the author did not read `src/` or `tests/` and never ran the system. Its ground truth was committed (`646607f`) **before the first run**. The protocol is in [docs/metrics.md](docs/metrics.md). The first run per provider is kept in `eval/holdout/rx_refill_holdout/first-run-<provider>.json` and is never overwritten.
+
+First runs (2026-11-23; Azure `gpt-4.1`, cache off, 14 LLM calls):
+
+| Metric | Offline rules | Azure OpenAI | Target |
+|---|---|---|---|
+| Requirement extraction precision / recall | 91.7% / 100% | 100% / 100% | — |
+| **Provenance coverage** | **100%** | **100%** | ≥ 95% |
+| Test→criterion links precision / recall | 92.3% / 85.7% | 100% / 100% | — |
+| **Missing-test detection** recall / precision | **100%** / 50% | **100%** / 40% | ≥ 90% |
+| Failing / orphan test detection recall | 100% / 50% | 100% / 100% | — |
+| Contradiction detection recall | 0% (0 of 2) | 0% (0 of 2) | — |
+| **Impact recall** / **precision** | **76.5% (missed)** / 81.2% | **82.3%** / **82.3%** | ≥ 80% / ≥ 75% |
+| Impact recall without agents / agent items correct | 76.5% / 0 of 0 | 64.7% / 3 of 3 | — |
+| **Stale-approval detection** | **100%, 0 false** | **100%, 0 false** | 100% |
+| Change-package completeness | 100% | 100% | — |
+| Quality-rule recall | 66.7% | 66.7% | — |
+
+**What the held-out run shows.**
+- **Azure meets every target. The offline baseline misses impact recall** (76.5% against 80%).
+- **Contradictions found: 0 of 2.** The consistency checks only understand file sizes and file types. Both seeded inconsistencies are day counts: the form allows 10 days where the BRD says 7, and the API contract says 14 days where the BRD says 10.
+- **Where the agent made the difference.** The offline impact policy searches for old size and file-type values. It proposed nothing for a day-count change, so the two help documents were missed. Azure's impact analyst found both documents plus the OpenAPI contract, and all three citations were verified.
+- **Impact items missed by both providers:**
+  - the controlled-medication test, which the new 2-day rule breaks;
+  - the reminder module, which hard-codes its own 7-day lead time, and its test (Azure only; offline found these two).
+- **Impact precision.** Both providers listed `models.py`, `api.py` and `audit.py`. The ground truth names `api.py` and `audit.py` as not impacted.
+- **Offline linking.** Two tests that declare no criterion and share few words with it went unlinked. As a result, their criteria were also reported as untested (missing-test precision 50%), and the tests were reported as orphans.
+- **Azure linking.** Every link was correct. Azure still reported 3 criteria as untested that do have tests. The cause is not yet traced.
+- **Quality checks.** The vague REQ-108 ("simple enough for older patients") was flagged as vague, but not for its missing threshold.
+- **Extraction (offline).** The trap sentence "the pharmacy must absorb the cost…" was extracted as a requirement. It was labelled as derived from source; the strong modal "must" triggered the rule.
+
+These are first-run results. Any fix made after seeing them is reported separately as "after fixes" and no longer counts as held-out evidence.
 
 ## Architecture
 
@@ -246,7 +283,7 @@ Two human rules support it. A stale link clears only when its evidence changes, 
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 245 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 252 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:
@@ -262,7 +299,7 @@ Some tests need external services and are skipped when those aren't available:
 ## Limitations and future work
 
 - **One project, one change scenario.** Jira, Azure DevOps and Confluence connectors, multiple repositories, and portfolio reporting are future work.
-- **Small, self-authored evaluation dataset.** A held-out dataset and a timed manual baseline are needed before making claims beyond this scenario.
+- **Small evaluation datasets.** There is one development dataset and one blind-authored held-out dataset, with one change request each. The held-out run exposed real gaps: contradictions are limited to file sizes and types, and offline impact search covers only those too. A timed manual baseline is still needed before any time-saving claim.
 - **Consistency checks** cover file size and file type deterministically. General contradictions (ADR vs. plan, performance thresholds) are a stretch goal.
 - **No authentication.** The reviewer name is self-declared, and every action is still audited. SSO and role-based approval (spec §14 multi-role) are future work.
 - **Assertion-level verification** of whether a test really checks its criterion relies on declared IDs, rules and the LLM. Mutation testing would be stronger.

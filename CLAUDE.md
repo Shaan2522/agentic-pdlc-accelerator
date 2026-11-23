@@ -76,7 +76,7 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 ## Commands
 - Environment: `.venv` (Python 3.14). Use `./.venv/Scripts/python -m pip install -e .[dev]`.
 - Tests: `./.venv/Scripts/python -m pytest`. Only `tests/` is collected. `data/` holds a deliberately failing sample test and is excluded.
-- Sample git repo: `python scripts/build_sample_repo.py` copies `data/kyc_poc/repo` to `build/kyc_poc_repo` (gitignored), runs `git init` there, and regenerates JUnit XML. Never create a `.git` inside `data/`.
+- Sample git repo: `python scripts/build_sample_repo.py` copies `data/kyc_poc/repo` to `build/kyc_poc_repo` (gitignored), runs `git init` there, replays the commits in `data/<dataset>/sample_repo.json`, and regenerates JUnit XML. `--dataset data/<name>` builds another dataset; `--all` builds every one. Never create a `.git` inside `data/`.
   - `--update-data-junit` copies the fresh `junit.xml` back into `data/kyc_poc/repo/test-results/`. Do this after changing the sample tests.
   - The demo prefers `build/kyc_poc_repo`, which has git evidence, and falls back to `data/kyc_poc/repo`. Without git, file links stay at most `confirmed`.
 - **Change requests** (`data/<dataset>/change_requests/*.md`; see `ingest/cr_parser.py` for the format):
@@ -115,8 +115,13 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 ## Evaluation, end-to-end and Docker
 - **Evaluation:** `python eval/evaluate.py --llm offline|groq|azure`, or `hve-assurance evaluate`.
   - Metric definitions are in [docs/metrics.md](docs/metrics.md); change them only deliberately.
-  - `tests/test_evaluation.py` fails if the offline baseline misses any spec §12 target.
+  - `tests/test_evaluation.py` fails if the offline baseline misses any spec §12 target on `data/kyc_poc`.
   - The manual time baseline is **not measured**. Never fabricate it.
+  - **Held-out dataset `data/rx_refill_holdout`** (`_meta.held_out: true`) was authored blind and frozen in `646607f` before the first run. Protocol: docs/metrics.md.
+    - Never tune code, prompts or the OfflineProvider to it, and never read its ground truth while designing a fix.
+    - Never edit its ground truth to match system output. Only a factual error against its own files may be corrected, and each correction is listed in `_meta.corrections`.
+    - `eval/holdout/<dataset>/first-run-<provider>.json` are the held-out scores. Never overwrite or delete them; `--record-first-run` refuses to. Later runs after fixes are reported as "after fixes".
+    - Results go to `eval/results/<dataset>/` (gitignored). The Evaluation page (`/api/evaluation`) shows both datasets.
 - **Browser and accessibility checks:** `python scripts/e2e/run_all.py --base <url>`.
   - It needs Edge or Chrome and `web/node_modules/axe-core`.
   - It must report PASS: 0 axe violations in light and dark mode, no glyph icons, no overflow at 375px.
