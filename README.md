@@ -179,7 +179,7 @@ Agents investigate and **propose**; they never decide. They run in [src/hve_assu
 - **Runtime ([runtime.py](src/hve_assurance/agents/runtime.py)):** a bounded loop of reason, call a tool, observe the result, repeat.
   - Tools are read-only. The final answer is a `submit` call validated by a pydantic model; an invalid submission goes back to the agent with the error.
   - Budgets: 20 steps and 40 tool calls by default; two turns before the step budget runs out, the model is told to submit, and on the last turn only `submit` is offered. If the provider says a request is too large (HTTP 413), older tool results are elided and the call is retried. A provider outage marks the run `failed` and never breaks ingestion.
-  - Two brains drive the same loop. `LLMBrain` uses real tool calling (Groq now, Azure later); each turn is cached. `ScriptedBrain` is a deterministic offline procedure using the same tools.
+  - Two brains drive the same loop. `LLMBrain` uses real tool calling (Groq or Azure); each turn is cached. `ScriptedBrain` is a deterministic offline procedure using the same tools.
   - Every step is stored in `agent_runs` (migration `0004`) and shown on the **Agent runs** page.
 - **Requirements analyst ([requirements_analyst.py](src/hve_assurance/agents/requirements_analyst.py)):** runs after the first extraction pass, for each document.
   - Tools: `list_sections`, `read_section`, `completeness_check` (explicit IDs and obligation sentences not yet extracted) and `verify_quote`.
