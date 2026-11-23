@@ -1,0 +1,670 @@
+{
+  "_meta": {
+    "dataset": "library_holdout2",
+    "version": 1,
+    "frozen": "2026-11-23",
+    "held_out": true,
+    "notes": [
+      "Authored blind: the author did not read the system's source or see its output.",
+      "Manually authored ground truth. Do not regenerate from system output.",
+      "Document paths are relative to data/library_holdout2/. Line numbers are 1-based and inclusive; a wrapped criterion is recorded at its first line.",
+      "Untagged requirements are matched by overlapping source line span; expected_id is 'TBD' until computed with the documented ID rule, and they are referred to elsewhere by their placeholder (TBD-<section number>).",
+      "expected_impact items with outside_graph=true are not referenced by any HVE artifact, test or code; only a repository search can find them.",
+      "The member guide and the desk handbook state the renewal period as 'three weeks', not '21 days'.",
+      "expected_id of untagged requirements filled in before the freeze with ids.derived_requirement_id(source_document, section, line_start, line_end); placeholder references replaced by those IDs."
+    ],
+    "corrections": []
+  },
+  "source_document": "brd/LIBRARY_LOANS_BRD_v1.md",
+  "requirements": [
+    {
+      "id": "REQ-201",
+      "section": "4.1 Signing In",
+      "line_start": 38,
+      "line_end": 39,
+      "classification": "explicit",
+      "req_type": "security",
+      "quote": "A member must sign in with their library card number and PIN before they can borrow, renew or place a hold online.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-201-01",
+          "line": 41,
+          "kind": "positive",
+          "text": "A member who enters a valid card number and matching PIN is signed in."
+        },
+        {
+          "id": "AC-201-02",
+          "line": 42,
+          "kind": "negative",
+          "text": "After 5 consecutive incorrect PIN entries the card is locked for online use for 30 minutes."
+        }
+      ]
+    },
+    {
+      "id": "REQ-202",
+      "section": "4.2 Loan Limit",
+      "line_start": 47,
+      "line_end": 47,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A member may have no more than 8 items on loan at any one time.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-202-01",
+          "line": 49,
+          "kind": "boundary",
+          "text": "A member with 7 items on loan can check out one more item."
+        },
+        {
+          "id": "AC-202-02",
+          "line": 50,
+          "kind": "boundary",
+          "text": "A member with 8 items on loan is refused a further checkout."
+        },
+        {
+          "id": "AC-202-03",
+          "line": 51,
+          "kind": "negative",
+          "text": "The refusal tells the member the maximum number of items allowed."
+        }
+      ]
+    },
+    {
+      "id": "REQ-203",
+      "section": "4.3 Loan Period",
+      "line_start": 55,
+      "line_end": 56,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The standard loan period is 21 days. If the due date falls on a day the branch is closed, the item is due on the next opening day.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-203-01",
+          "line": 58,
+          "kind": "positive",
+          "text": "An item checked out today is due 21 days later."
+        },
+        {
+          "id": "AC-203-02",
+          "line": 59,
+          "kind": "boundary",
+          "text": "A due date that falls on a closure day moves to the next opening day."
+        }
+      ]
+    },
+    {
+      "id": "REQ-204",
+      "section": "4.4 Renewals",
+      "line_start": 63,
+      "line_end": 65,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A member may renew an item up to 2 times. Each renewal extends the due date by 21 days from the current due date. An item on which another member has placed a hold cannot be renewed.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-204-01",
+          "line": 67,
+          "kind": "positive",
+          "text": "A renewal moves the due date 21 days past the current due date."
+        },
+        {
+          "id": "AC-204-02",
+          "line": 68,
+          "kind": "boundary",
+          "text": "A third renewal of the same loan is refused."
+        },
+        {
+          "id": "AC-204-03",
+          "line": 69,
+          "kind": "negative",
+          "text": "A renewal is refused while another member holds the title."
+        }
+      ]
+    },
+    {
+      "id": "REQ-205",
+      "section": "4.5 Overdue Fines",
+      "line_start": 73,
+      "line_end": 73,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "An overdue item accrues a fine of 0.25 per day, up to a maximum of 10.00 per item.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-205-01",
+          "line": 75,
+          "kind": "positive",
+          "text": "An item returned 4 days late carries a fine of 1.00."
+        },
+        {
+          "id": "AC-205-02",
+          "line": 76,
+          "kind": "boundary",
+          "text": "The fine on a single item never exceeds 10.00, however late it is."
+        }
+      ]
+    },
+    {
+      "id": "REQ-206",
+      "section": "4.6 Borrowing Block",
+      "line_start": 80,
+      "line_end": 81,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "A member whose unpaid fines exceed 15.00 cannot check out or renew items until the balance is reduced to 15.00 or less.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-206-01",
+          "line": 83,
+          "kind": "boundary",
+          "text": "A member owing 15.01 is refused a checkout."
+        },
+        {
+          "id": "AC-206-02",
+          "line": 84,
+          "kind": "boundary",
+          "text": "A member owing exactly 15.00 can check out."
+        }
+      ]
+    },
+    {
+      "id": "REQ-207",
+      "section": "4.7 Holds Queue",
+      "line_start": 88,
+      "line_end": 89,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "Holds on a title are served in the order they were placed. A returned item is kept at the pickup desk for the first member in the queue for 7 days.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-207-01",
+          "line": 91,
+          "kind": "positive",
+          "text": "When an item with holds is returned it is assigned to the earliest hold."
+        },
+        {
+          "id": "AC-207-02",
+          "line": 92,
+          "kind": "boundary",
+          "text": "A hold not collected within 7 days lapses and the item passes to the next member in the queue."
+        }
+      ]
+    },
+    {
+      "id": "REQ-208",
+      "section": "4.8 Member Notices",
+      "line_start": 97,
+      "line_end": 98,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "The service shall email the member when a held item is ready for pickup and shall send a courtesy reminder 3 days before each loan's due date.",
+      "acceptance_criteria": [
+        {
+          "id": "AC-208-01",
+          "line": 100,
+          "kind": "positive",
+          "text": "An email is queued when an item is assigned to a member's hold."
+        },
+        {
+          "id": "AC-208-02",
+          "line": 101,
+          "kind": "boundary",
+          "text": "A courtesy reminder is queued exactly 3 days before the due date."
+        }
+      ]
+    },
+    {
+      "id": "REQ-209",
+      "section": "4.9 Catalogue Search",
+      "line_start": 105,
+      "line_end": 105,
+      "classification": "explicit",
+      "req_type": "non-functional",
+      "quote": "Catalogue search should feel fast and be easy for members of all ages to use.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-a9ffdb92",
+      "placeholder": "TBD-4.10",
+      "section": "4.10 Reading History",
+      "line_start": 109,
+      "line_end": 110,
+      "classification": "explicit",
+      "req_type": "compliance",
+      "quote": "Loan history must be deleted 30 days after an item is returned unless the member has opted in to keeping their reading history.",
+      "acceptance_criteria": []
+    },
+    {
+      "id": null,
+      "expected_id": "REQ-X-e8cc3b35",
+      "placeholder": "TBD-4.11",
+      "section": "4.11 Kiosk Receipts",
+      "line_start": 114,
+      "line_end": 115,
+      "classification": "explicit",
+      "req_type": "functional",
+      "quote": "Self-service kiosks must offer a printed or emailed receipt that lists the due date of every item checked out in the session.",
+      "acceptance_criteria": []
+    }
+  ],
+  "non_requirements": [
+    {
+      "line": 18,
+      "quote": "Members should return items in the condition in which they borrowed them",
+      "reason": "Expectation placed on library members in the background section, not an obligation on the system. Extracting it counts as a false positive."
+    }
+  ],
+  "quality_issues": [
+    {
+      "requirement": "REQ-209",
+      "issues": [
+        "vague-term",
+        "missing-threshold",
+        "no-acceptance-criteria"
+      ],
+      "note": "'feel fast' and 'easy ... to use' are not measurable; no threshold, no criteria."
+    },
+    {
+      "requirement": "REQ-208",
+      "issues": [
+        "multiple-behaviours"
+      ],
+      "optional": true,
+      "note": "Two separate notices (hold-ready email and due-date reminder) in one statement."
+    },
+    {
+      "requirement": "REQ-204",
+      "issues": [
+        "multiple-behaviours"
+      ],
+      "optional": true,
+      "note": "Renewal count, renewal period and hold exclusion in one statement."
+    },
+    {
+      "requirement": "REQ-X-a9ffdb92",
+      "issues": [
+        "no-acceptance-criteria"
+      ],
+      "optional": true,
+      "note": "Untagged obligation without criteria."
+    },
+    {
+      "requirement": "REQ-X-e8cc3b35",
+      "issues": [
+        "no-acceptance-criteria"
+      ],
+      "optional": true,
+      "note": "Untagged obligation without criteria."
+    }
+  ],
+  "requirements_without_source_acs": [
+    "REQ-209",
+    "REQ-X-a9ffdb92",
+    "REQ-X-e8cc3b35"
+  ],
+  "repository": "repo",
+  "hve_tasks": {
+    "HVE-TASK-031": {
+      "slug": "circulation-loan-rules",
+      "artifacts": [
+        "research",
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-202",
+        "REQ-203",
+        "REQ-204",
+        "REQ-205",
+        "REQ-206"
+      ],
+      "review_outcome": "Defects found",
+      "planned_not_changed": [
+        "frontend/account_page.js"
+      ],
+      "planned_not_changed_note": "frontend/account_page.js is a P01-T02 reference that no work item in the changes log lists. (src/circulation/loans.py, a P02-T01 reference, is absent from the P02-T01 work item but is listed under P01-T01/P01-T02, so it was changed by the task.)"
+    },
+    "HVE-TASK-032": {
+      "slug": "circulation-holds-notices",
+      "artifacts": [
+        "plan",
+        "changes",
+        "review"
+      ],
+      "requirements": [
+        "REQ-201",
+        "REQ-207",
+        "REQ-208",
+        "REQ-X-a9ffdb92"
+      ],
+      "requirements_without_id_in_plan": [
+        "REQ-X-a9ffdb92"
+      ],
+      "review_outcome": "Residual work"
+    }
+  },
+  "review_findings": {
+    "HVE-TASK-031:RV-001": {
+      "severity": "high",
+      "requirements": [
+        "REQ-206"
+      ]
+    },
+    "HVE-TASK-031:RV-002": {
+      "severity": "low",
+      "requirements": [
+        "REQ-204"
+      ]
+    },
+    "HVE-TASK-032:RV-001": {
+      "severity": "medium",
+      "requirements": [
+        "REQ-208"
+      ]
+    }
+  },
+  "tests": {
+    "tests/test_loans.py::test_member_below_limit_can_borrow": {
+      "criteria": [
+        "AC-202-01"
+      ],
+      "declared": true
+    },
+    "tests/test_loans.py::test_member_at_limit_is_refused": {
+      "criteria": [
+        "AC-202-02"
+      ],
+      "declared": false
+    },
+    "tests/test_loans.py::test_limit_refusal_message_mentions_limit": {
+      "criteria": [
+        "AC-202-03"
+      ],
+      "declared": true
+    },
+    "tests/test_loans.py::test_due_date_is_loan_period_after_checkout": {
+      "criteria": [
+        "AC-203-01"
+      ],
+      "declared": false
+    },
+    "tests/test_loans.py::test_due_date_on_closure_day_moves_to_next_opening_day": {
+      "criteria": [
+        "AC-203-02"
+      ],
+      "declared": true
+    },
+    "tests/test_loans.py::test_renewal_extends_due_date": {
+      "criteria": [
+        "AC-204-01"
+      ],
+      "declared": true
+    },
+    "tests/test_loans.py::test_third_renewal_refused": {
+      "criteria": [
+        "AC-204-02"
+      ],
+      "declared": false
+    },
+    "tests/test_loans.py::test_item_with_waiting_hold_cannot_be_renewed": {
+      "criteria": [
+        "AC-204-03"
+      ],
+      "declared": true
+    },
+    "tests/test_loans.py::test_item_barcode_check_digit_validated": {
+      "criteria": [],
+      "declared": false
+    },
+    "tests/test_fines.py::test_fine_accrues_per_overdue_day": {
+      "criteria": [
+        "AC-205-01"
+      ],
+      "declared": true
+    },
+    "tests/test_fines.py::test_fine_capped_per_item": {
+      "criteria": [
+        "AC-205-02"
+      ],
+      "declared": false
+    },
+    "tests/test_fines.py::test_member_over_threshold_cannot_borrow": {
+      "criteria": [
+        "AC-206-01"
+      ],
+      "declared": true
+    },
+    "tests/test_fines.py::test_member_owing_exactly_threshold_can_borrow": {
+      "criteria": [
+        "AC-206-02"
+      ],
+      "declared": true
+    },
+    "tests/test_holds_and_signin.py::test_valid_card_and_pin_signs_in": {
+      "criteria": [
+        "AC-201-01"
+      ],
+      "declared": true
+    },
+    "tests/test_holds_and_signin.py::test_returned_item_goes_to_first_in_queue": {
+      "criteria": [
+        "AC-207-01"
+      ],
+      "declared": false
+    },
+    "tests/test_holds_and_signin.py::test_uncollected_hold_passes_to_next_member": {
+      "criteria": [
+        "AC-207-02"
+      ],
+      "declared": true
+    }
+  },
+  "failing_tests": [
+    "tests/test_fines.py::test_member_owing_exactly_threshold_can_borrow"
+  ],
+  "orphan_tests": [
+    "tests/test_loans.py::test_item_barcode_check_digit_validated"
+  ],
+  "missing_tests": [
+    "AC-201-02",
+    "AC-208-01",
+    "AC-208-02"
+  ],
+  "missing_tests_note": "Source criteria with no test. AC-208-01/02 code exists (notifications.py) but nothing tests it; HVE-TASK-032 RV-001 records this.",
+  "inconsistencies": [
+    {
+      "id": "INC-1",
+      "kind": "max-loans",
+      "requirement": "REQ-202",
+      "artifact": "frontend/account_page.js",
+      "detail": "MAX_LOANS = 10 drives 'You have n of 10 items on loan'; REQ-202 and server config allow 8."
+    },
+    {
+      "id": "INC-2",
+      "kind": "hold-pickup-window",
+      "requirement": "REQ-207",
+      "artifact": "api/openapi.yaml",
+      "detail": "Hold.pickupDays default/example 10 ('days a ready item waits on the pickup shelf'); REQ-207 and HOLD_PICKUP_DAYS say 7."
+    },
+    {
+      "id": "INC-3",
+      "kind": "fine-rate",
+      "requirement": "REQ-205",
+      "artifact": "docs/member-guide.md",
+      "detail": "Member guide says late items are charged 0.20 a day; REQ-205 and FINE_PER_DAY say 0.25."
+    },
+    {
+      "id": "INC-4",
+      "kind": "reminder-lead-time",
+      "requirement": "REQ-208",
+      "artifact": "src/circulation/config.py",
+      "detail": "REMINDER_DAYS_BEFORE_DUE = 2; REQ-208/AC-208-02 require the reminder 3 days before the due date. Untested, so no test fails."
+    },
+    {
+      "id": "INC-5",
+      "kind": "fine-threshold",
+      "requirement": "REQ-206",
+      "artifact": "src/circulation/fines.py",
+      "detail": "is_blocked() uses balance >= 15.00; REQ-206 blocks only when fines exceed 15.00. Same defect as the failing test and HVE-TASK-031 RV-001."
+    }
+  ],
+  "unit_ambiguities": [],
+  "change_scenarios": [
+    {
+      "change_request": "change_requests/CR-041.md",
+      "requirement": "REQ-204",
+      "from_version": 1,
+      "to_version": 2,
+      "criteria_modified": [
+        "AC-204-01",
+        "AC-204-02",
+        "AC-204-04"
+      ],
+      "criteria_unchanged": [
+        "AC-204-03"
+      ],
+      "constraint_changes": {
+        "max-renewals": [
+          2,
+          3
+        ],
+        "renewal-period": [
+          "21 days added to the current due date",
+          "14 days after the renewal date"
+        ],
+        "renewal-confirmation": [
+          null,
+          "shows new due date and renewals remaining (new AC-204-04)"
+        ]
+      },
+      "stale_approvals": [
+        {
+          "requirement": "REQ-204",
+          "version": 1,
+          "reason": "approved v1 content hash differs from v2"
+        }
+      ],
+      "expected_impact": [
+        {
+          "label": "Approval",
+          "match": "REQ-204 v1",
+          "category": "direct",
+          "why": "v1 approval no longer covers v2"
+        },
+        {
+          "label": "HVETask",
+          "match": "HVE-TASK-031",
+          "category": "direct",
+          "why": "implemented REQ-204 v1 (plan step P01-T02)"
+        },
+        {
+          "label": "Source",
+          "match": "brd/LIBRARY_LOANS_BRD_v1.md",
+          "category": "direct",
+          "why": "BRD section 4.4 states the old renewal rule"
+        },
+        {
+          "label": "ReviewFinding",
+          "match": "RV-002",
+          "category": "direct",
+          "why": "HVE-TASK-031 RV-002 is about the account page renewal allowance for REQ-204; the allowance now changes"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_renewal_extends_due_date",
+          "category": "direct",
+          "why": "verifies changed AC-204-01; asserts due date + 21 days"
+        },
+        {
+          "label": "TestCase",
+          "match": "test_third_renewal_refused",
+          "category": "direct",
+          "why": "verifies changed AC-204-02; asserts the third renewal is refused, which v2 allows"
+        },
+        {
+          "label": "PlanStep",
+          "match": "HVE-TASK-031 P01-T02",
+          "category": "indirect",
+          "why": "plan step that implemented renewals"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/circulation/loans.py",
+          "category": "indirect",
+          "why": "renew() adds LOAN_PERIOD_DAYS to the current due date and builds the confirmation message"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "src/circulation/config.py",
+          "category": "indirect",
+          "why": "MAX_RENEWALS = 2; no separate renewal period"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "frontend/account_page.js",
+          "category": "indirect",
+          "why": "P01-T02 reference; RENEWALS_ALLOWED = 2 drives 'Renew (n left)'"
+        },
+        {
+          "label": "CodeArtifact",
+          "match": "api/openapi.yaml",
+          "category": "possible",
+          "why": "renew description says at most 2 renewals adding 21 days to the current due date; Loan.renewals maximum 2; no renewals-remaining field for AC-204-04"
+        },
+        {
+          "label": "Document",
+          "match": "docs/member-guide.md",
+          "category": "possible",
+          "why": "tells members they can renew 'up to twice' and each renewal 'adds another three weeks'",
+          "outside_graph": true
+        },
+        {
+          "label": "Document",
+          "match": "docs/desk-staff-handbook.md",
+          "category": "possible",
+          "why": "desk staff refuse after two renewals and read out a due date 'three weeks after the old one'",
+          "outside_graph": true
+        }
+      ],
+      "not_impacted": [
+        "test_item_with_waiting_hold_cannot_be_renewed",
+        "test_due_date_is_loan_period_after_checkout",
+        "test_item_barcode_check_digit_validated",
+        "test_member_owing_exactly_threshold_can_borrow",
+        "HVE-TASK-031 P01-T01",
+        "HVE-TASK-032",
+        "src/circulation/holds.py",
+        "src/circulation/notifications.py",
+        "src/circulation/library_calendar.py",
+        "src/circulation/fines.py",
+        "docs/release-notes.md"
+      ],
+      "not_impacted_note": "test_item_with_waiting_hold_cannot_be_renewed verifies AC-204-03, which is unchanged, and asserts nothing about renewal count or period. The loan period (REQ-203, LOAN_PERIOD_DAYS) itself does not change. Release notes mention renewals without any number.",
+      "contradictions_after_change": {
+        "src/circulation/config.py": [
+          "max-renewals"
+        ],
+        "src/circulation/loans.py": [
+          "renewal-period"
+        ],
+        "frontend/account_page.js": [
+          "max-renewals"
+        ],
+        "api/openapi.yaml": [
+          "max-renewals",
+          "renewal-period"
+        ],
+        "docs/member-guide.md": [
+          "max-renewals",
+          "renewal-period"
+        ],
+        "docs/desk-staff-handbook.md": [
+          "max-renewals",
+          "renewal-period"
+        ]
+      }
+    }
+  ]
+}

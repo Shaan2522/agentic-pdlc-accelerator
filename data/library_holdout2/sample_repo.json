@@ -1,0 +1,24 @@
+{
+  "_note": "Commit history replayed by scripts/build_sample_repo.py when it builds build/library_holdout2_repo. Subjects reference HVE task IDs and plan steps.",
+  "expected_failures": 1,
+  "commits": [
+    {"subject": "chore: circulation package scaffold, branch calendar and draft API contract",
+     "paths": ["pytest.ini", "src/circulation/__init__.py", "src/circulation/library_calendar.py", "api/openapi.yaml"],
+     "date": "2026-11-02T09:00:00+00:00"},
+    {"subject": "feat: online account page (loans list and renew button)",
+     "paths": ["frontend/account_page.js"], "date": "2026-11-02T15:00:00+00:00"},
+    {"subject": "HVE-TASK-031 P01-T01 P01-T02: loan limit, due dates and renewals",
+     "paths": ["src/circulation/config.py", "src/circulation/loans.py", "tests/test_loans.py"],
+     "date": "2026-11-05T10:00:00+00:00"},
+    {"subject": "HVE-TASK-031 P02-T01: overdue fines and borrowing block",
+     "paths": ["src/circulation/fines.py", "tests/test_fines.py"], "date": "2026-11-05T14:00:00+00:00"},
+    {"subject": "HVE-TASK-032 P01-T01 P01-T02: card and PIN sign-in, holds queue and hold-ready email",
+     "paths": ["src/circulation/auth.py", "src/circulation/holds.py", "src/circulation/notifications.py",
+               "tests/test_holds_and_signin.py"], "date": "2026-11-06T10:00:00+00:00"},
+    {"subject": "HVE-TASK-032 P01-T04: purge reading history after the retention window",
+     "paths": ["src/circulation/history.py"], "date": "2026-11-06T13:00:00+00:00"},
+    {"subject": "docs: HVE RPI tracking artifacts", "paths": [".copilot-tracking"], "date": "2026-11-07T09:00:00+00:00"},
+    {"subject": "docs: member guide, desk handbook and release notes", "paths": ["docs"],
+     "date": "2026-11-07T11:00:00+00:00"}
+  ]
+}

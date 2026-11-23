@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: Circulation Service API
+  version: 0.9.0
+  description: Online account endpoints for loans, renewals and holds (synthetic example).
+servers:
+  - url: https://circulation.example.invalid/api
+paths:
+  /loans:
+    get:
+      summary: List the signed-in member's current loans
+      responses:
+        "200":
+          description: Current loans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Loan"
+        "401":
+          description: Not signed in
+  /loans/{barcode}/renew:
+    post:
+      summary: Renew one loan
+      description: >
+        An item can be renewed at most 2 times. Each renewal adds 21 days to the current
+        due date. Renewal is refused when another member has a hold on the title or when the
+        member's unpaid fines are over the borrowing limit.
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{14}$"
+      responses:
+        "200":
+          description: Renewed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+        "409":
+          description: Renewal refused (limit reached, hold waiting, or fines block)
+        "401":
+          description: Not signed in
+  /holds:
+    post:
+      summary: Place a hold on a title
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titleId, pickupBranch]
+              properties:
+                titleId:
+                  type: string
+                pickupBranch:
+                  type: string
+      responses:
+        "201":
+          description: Hold placed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Hold"
+components:
+  schemas:
+    Loan:
+      type: object
+      properties:
+        barcode:
+          type: string
+        titleId:
+          type: string
+        dueDate:
+          type: string
+          format: date
+        renewals:
+          type: integer
+          minimum: 0
+          maximum: 2
+    Hold:
+      type: object
+      properties:
+        titleId:
+          type: string
+        position:
+          type: integer
+        pickupDays:
+          type: integer
+          description: Number of days a ready item waits on the pickup shelf before the hold lapses.
+          example: 10
+          default: 10

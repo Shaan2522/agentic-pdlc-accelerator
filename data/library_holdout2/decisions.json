@@ -1,0 +1,9 @@
+{
+  "_note": "Scripted HUMAN reviewer decisions for replaying this held-out scenario without a UI. The system never approves anything by itself.",
+  "approvals": [
+    {"requirement_id": "REQ-202", "version": 1, "approver": "demo.lending-lead", "role": "product-owner", "decision": "approved"},
+    {"requirement_id": "REQ-204", "version": 1, "approver": "demo.lending-lead", "role": "product-owner", "decision": "approved"},
+    {"requirement_id": "REQ-206", "version": 1, "approver": "demo.lending-lead", "role": "product-owner", "decision": "approved"}
+  ],
+  "change_requests": ["change_requests/CR-041.md"]
+}
