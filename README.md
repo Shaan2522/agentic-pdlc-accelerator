@@ -110,24 +110,25 @@ Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.works
 Metric definitions were fixed before the evaluator was written: [docs/metrics.md](docs/metrics.md).
 Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`). Results per provider are written to `eval/results/`.
 
-Results, 2026-11-20. Groq uses `openai/gpt-oss-120b`, measured on two fresh runs (cache cleared) with identical results:
+Results. Groq (2026-11-20) uses `openai/gpt-oss-120b`, measured on two fresh runs (cache cleared) with identical results. Azure (2026-11-23) uses a `gpt-4.1` deployment (`gpt-4.1-2025-04-14`) on a fresh run (0 cache hits):
 
-| Metric | Offline rules | Groq | Target |
-|---|---|---|---|
-| Requirement extraction precision / recall | 100% / 100% | 100% / 100% | — |
-| **Provenance coverage** | **100%** | **100%** | ≥ 95% |
-| Source-criterion recall | 100% | 100% | — |
-| Test→criterion links precision / recall | 100% / 100% | 100% / 100% | — |
-| **Missing-test detection** recall / precision | **100%** / 100% | **100%** / 100% | ≥ 90% |
-| Contradiction detection precision / recall | 100% / 100% | 100% / 100% | — |
-| **Impact recall** / **precision** (CR-002, 18 items) | **100%** / **100%** | **100%** / **100%** | ≥ 80% / ≥ 75% |
-| Impact category accuracy | 100% | 100% | — |
-| **Stale-approval detection** | **100%, 0 false** | **100%, 0 false** | 100% |
-| Change-package completeness | 100% | 100% | — |
-| LLM calls / warnings | 0 / 0 | 13–14 / 0 | — |
-| Automated time: analysis + change | ≈ 0.13 s | ≈ 100 s (mostly Groq rate-limit back-off) | ≥ 50% vs. manual: **not measured** |
+| Metric | Offline rules | Groq | Azure OpenAI | Target |
+|---|---|---|---|---|
+| Requirement extraction precision / recall | 100% / 100% | 100% / 100% | 100% / 100% | — |
+| **Provenance coverage** | **100%** | **100%** | **100%** | ≥ 95% |
+| Source-criterion recall | 100% | 100% | 100% | — |
+| Test→criterion links precision / recall | 100% / 100% | 100% / 100% | 100% / 100% | — |
+| **Missing-test detection** recall / precision | **100%** / 100% | **100%** / 100% | **100%** / 100% | ≥ 90% |
+| Contradiction detection precision / recall | 100% / 100% | 100% / 100% | 100% / 100% | — |
+| **Impact recall** / **precision** (CR-002, 20 expected items; the Groq run predates the 2 out-of-graph items and was scored on 18) | **100%** / **100%** | **100%** / **100%** | **100%** / **100%** | ≥ 80% / ≥ 75% |
+| Impact recall without the impact-analyst agent / agent items correct | 90% / 2 of 2 | not measured (run predates the agent) | 90% / 2 of 2 | — |
+| Impact category accuracy | 100% | 100% | 100% | — |
+| **Stale-approval detection** | **100%, 0 false** | **100%, 0 false** | **100%, 0 false** | 100% |
+| Change-package completeness | 100% | 100% | 100% | — |
+| LLM calls / warnings | 0 / 0 | 13–14 / 0 | 12 / 0 | — |
+| Automated time: analysis + change | ≈ 1.2 s | ≈ 100 s (mostly Groq rate-limit back-off) | ≈ 53 s (29 s + 25 s) | ≥ 50% vs. manual: **not measured** |
 
-The offline results hold without git history (`--repo data/kyc_poc/repo`). The `azure` column appears once Azure keys are configured.
+The offline results hold without git history (`--repo data/kyc_poc/repo`). The change step includes the impact-analyst agent; on Azure all three agents also ran live (`hve-assurance demo --llm azure`): the trace investigator assessed 6 proposed links (all verified), drafted tests for AC-018-01/02 and reviewed the orphan test, and the impact analyst found the same two out-of-graph documents with verified citations.
 
 **What the first Groq run taught us.**
 - In its first run, Groq extracted the BRD in one call and returned only 6 of the 10 requirements. The JSON was valid, which strict mode guarantees, but incomplete, which strict mode doesn't prevent.
