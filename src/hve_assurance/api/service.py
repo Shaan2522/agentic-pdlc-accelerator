@@ -235,11 +235,25 @@ def edit_requirement_db(session: Session, project: Project, requirement_id: str,
     return _apply_parsed_change(session, project, cr, actor, provider_name)
 
 
+def _change_provider(requested: str | None, ingested_with: str | None):
+    """An explicit provider wins; otherwise reuse the project's ingestion provider, so the impact explanation and the
+    impact-analyst agent run on the same model as ingestion. Falls back to the default if that one is unavailable."""
+    if requested:
+        return get_provider(requested)
+    if ingested_with:
+        try:
+            return get_provider(ingested_with)
+        except ValueError:
+            pass
+    return get_provider(None)
+
+
 def _apply_parsed_change(session: Session, project: Project, cr, actor: str,
                          provider_name: str | None = None) -> ChangeRequestRow:
-    provider = get_provider(provider_name)
-    if repo_db.latest_run(session, project.id) is None:
+    latest = repo_db.latest_run(session, project.id)
+    if latest is None:
         raise ChangeRequestConflict("Ingest the project before applying change requests")
+    provider = _change_provider(provider_name, latest.provider)
     if cr.cr_id and session.scalars(select(ChangeRequestRow).where(
             ChangeRequestRow.project_id == project.id, ChangeRequestRow.cr_id == cr.cr_id)).first():
         raise ChangeRequestConflict(f"{cr.cr_id} has already been applied")

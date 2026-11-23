@@ -2,7 +2,7 @@
 
 Usage:
     HVE_DATABASE_URL=sqlite:///.workspace/demo.db hve-assurance serve      # fresh instance
-    python scripts/demo/record_demo.py [--base http://127.0.0.1:8000] [--provider groq|offline] [--out out/demo]
+    python scripts/demo/record_demo.py [--base http://127.0.0.1:8000] [--provider azure|groq|offline]   (default azure) [--out out/demo]
 
 Writes out/demo/steps.json (captions), out/demo/NN-*.png and out/demo/demo.webm.
 Reviewer decisions in the demo are made by the person operating it (here: scripted names such as "pat.po").
@@ -27,7 +27,7 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8000")
-    ap.add_argument("--provider", default="groq", choices=["groq", "offline"])
+    ap.add_argument("--provider", default="azure", choices=["azure", "groq", "offline"])
     ap.add_argument("--out", type=Path, default=ROOT / "out" / "demo")
     args = ap.parse_args()
     out: Path = args.out
@@ -60,7 +60,8 @@ def main() -> int:
         shot(page, "dashboard", "Assurance dashboard",
              f"Ingestion with the {args.provider} provider: 10 requirements extracted with their source passages, "
              "HVE tasks, tests and JUnit results linked. Seeded problems surface at once: 2 missing tests, "
-             "1 failing test, 1 orphan test, 2 contradictions.", full=True)
+             "1 failing test, 1 orphan test, 2 contradictions. Two agents ran during ingestion: the requirements analyst "
+             "and the trace investigator.", full=True)
 
         # 2. requirements and drill-down
         page.get_by_role("link", name="Requirements").first.click()
@@ -98,8 +99,26 @@ def main() -> int:
         page.get_by_role("button", name="Confirm").first.click()
         page.wait_for_timeout(800)
         shot(page, "links", "Link review",
-             "Rule- and AI-proposed links wait for a person. The QA lead confirms one. Links backed by evidence "
-             "(exact IDs, git, JUnit) are locked.")
+             "Rule- and AI-proposed links wait for a person, each with the trace investigator's verdict and whether "
+             "its cited evidence was verified. The QA lead confirms one. Links backed by evidence (exact IDs, git, "
+             "JUnit) are locked.")
+
+        # 4b. trace investigator proposals: verdicts, draft tests, orphan test
+        page.goto(base + "/investigation")
+        expect(page.get_by_role("heading", name="Trace investigation")).to_be_visible()
+        expect(page.get_by_role("heading", name=re.compile(r"Draft tests for untested criteria"))).to_be_visible()
+        shot(page, "investigation", "Trace investigation (agent)",
+             "The trace-investigator agent read tests, HVE plans and code with read-only tools. Every cited passage "
+             "was checked at the cited lines. It drafted tests for the two untested AC-018 criteria and reviewed the "
+             "orphan test. Nothing here changes a link or the repository.", full=True)
+        page.get_by_placeholder("your name").fill("qa.lead")
+        stub = page.locator("section[aria-labelledby=stubs-h] article").first
+        stub.get_by_role("button", name="Accept").click()
+        expect(stub.get_by_role("button", name="Reset")).to_be_visible(timeout=20000)
+        stub.scroll_into_view_if_needed()
+        shot(page, "draft-test", "QA lead accepts a draft test",
+             "The draft passed the deterministic checks: valid syntax, cites the criterion ID, imports resolve. "
+             "Accepting it is recorded in the audit log; the test goes to HVE Core to implement.")
 
         # 5. human approval of REQ-014 v1
         page.goto(base + "/requirements/REQ-014")
@@ -120,10 +139,16 @@ def main() -> int:
         page.get_by_role("button", name="Yes, apply").click()
         expect(page.get_by_text("CR-002 applied.")).to_be_visible(timeout=120000)
         shot(page, "impact", "Change impact",
-             "v2 is created and v1 is kept as superseded. The v1 approval is now stale. 18 affected artifacts are "
+             "v2 is created and v1 is kept as superseded. The v1 approval is now stale. Affected artifacts are "
              "ranked direct, indirect and possible, each with evidence, recommended action and reviewer. The "
              "frontend is found by a rule, with no link at all. Five contradictions against v2 show the code "
              "still implements v1.", full=True)
+        agent_item = page.locator("main li.card").filter(has_text="agent-proposed · citation verified").first
+        agent_item.scroll_into_view_if_needed()
+        shot(page, "impact-agent", "Impact analyst finds documents outside the graph",
+             "The impact-analyst agent searched the repository for the old limits and found the customer FAQ and the "
+             "support macros, which no trace link reaches. Each is a possible item with a citation verified at the "
+             "quoted line; a decoy release note was correctly left out.")
         page.get_by_role("button", name=re.compile(r"Confirm all direct")).click()
         expect(page.get_by_role("button", name="Confirm all direct (0)")).to_be_visible(timeout=60000)
         page.locator("main li.card").filter(has_text="src/kyc/storage.py").get_by_role("button", name="Not affected").click()
@@ -131,8 +156,17 @@ def main() -> int:
         page.get_by_role("heading", name="HVE change package").scroll_into_view_if_needed()
         shot(page, "package", "HVE change package",
              "After review: direct items confirmed, storage.py marked not affected. The package lists ranked "
-             "candidate files, tests to review, required validations and the definition of done for HVE Core. It "
-             "downloads as JSON or Markdown.")
+             "candidate files, documents to update, tests to review, required validations and the definition of done for "
+             "HVE Core. It downloads as JSON or Markdown.")
+
+        # 6b. agent traces
+        page.goto(base + "/agents")
+        expect(page.get_by_role("heading", name="Agent runs")).to_be_visible()
+        page.get_by_role("navigation", name="Agent runs").get_by_role("link").filter(has_text="impact-analyst").first.click()
+        expect(page.get_by_role("heading", name=re.compile(r"^impact-analyst"))).to_be_visible(timeout=20000)
+        shot(page, "agent-runs", "Agent runs",
+             "Every agent run is kept with its full trace: the model, each read-only tool call, the submission and "
+             "what verification kept or dropped. Runs are bounded by step and tool-call budgets.", full=True)
 
         page.goto(base + "/requirements/REQ-014")
         expect(page.get_by_role("heading", name="REQ-014 · v2")).to_be_visible(timeout=30000)
@@ -163,14 +197,14 @@ def main() -> int:
         # 8. graph + audit
         page.goto(base + "/graph")
         expect(page.locator(".react-flow__node").first).to_be_visible(timeout=30000)
-        shot(page, "graph", "Trace graph (from Neo4j)",
+        shot(page, "graph", "Trace graph",
              "REQ-014 v2 with its criteria, tests, results, HVE task, plan steps and code. Proposed links are "
              "dashed; stale links are orange.")
         page.goto(base + "/audit")
         expect(page.get_by_text("change-request-applied").first).to_be_visible()
         shot(page, "audit", "Audit log",
-             "Every human decision and every system change to requirement history: who, what, before and after, "
-             "and the comment.")
+             "Every human decision, including decisions on agent proposals, and every system change to requirement "
+             "history: who, what, before and after, and the comment.")
         page.goto(base + "/")
         expect(page.get_by_role("heading", name="Assurance dashboard")).to_be_visible()
         shot(page, "dashboard-after", "Dashboard after the demo",

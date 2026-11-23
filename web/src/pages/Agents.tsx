@@ -152,6 +152,8 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
 }
 
 function RunCard({ run, active }: { run: AgentRun; active: boolean }) {
+  const summary = run.summary ?? {};
+  const proposals = (summary["link-assessment"] ?? 0) + (summary["test-stub"] ?? 0) + (summary["orphan-test"] ?? 0);
   return (
     <Link
       to={`/agents/${run.id}`}
@@ -167,9 +169,7 @@ function RunCard({ run, active }: { run: AgentRun; active: boolean }) {
         <Pill>{run.brain}</Pill>
         <Pill>{run.tool_calls} tool calls</Pill>
         {run.added.length > 0 && <Pill tone="violet">{run.added.length} proposed</Pill>}
-        {Object.keys(run.summary ?? {}).length > 0 && (
-          <Pill tone="violet">{((run.summary ?? {})["link-assessment"] ?? 0) + ((run.summary ?? {})["test-stub"] ?? 0) + ((run.summary ?? {})["orphan-test"] ?? 0)} proposals</Pill>
-        )}
+        {proposals > 0 && <Pill tone="violet">{proposals} proposals</Pill>}
       </div>
       <p className="mt-1 text-[11px] text-muted-foreground">{new Date(run.started_at).toLocaleString()}</p>
     </Link>
