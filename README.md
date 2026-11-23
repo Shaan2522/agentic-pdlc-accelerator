@@ -97,13 +97,16 @@ LLM calls use strict `json_schema` output. If the provider rejects that, they fa
    - the impact-analyst agent adds the customer FAQ and support macros, which no link reaches, each with a verified citation;
    - five contradictions against v2 (the code still implements v1);
    - *Confirm all direct*, then download the **HVE change package**.
+   - Mark the agent's two documents affected, then **Hand off to HVE Core**.
+   - Play HVE Core's part with the simulator (see [HVE orchestrator](#hve-orchestrator)), leaving one document out, and **Run closure check**: the gap, the stale link to the task that implemented v1, and the missing v2 approval are listed.
+   - Finish the simulated work, reject the superseded task link in **Link review**, approve v2, and check again: **closed**, and REQ-014 is green.
 7. **REQ-017 → Edit…**: make it measurable. That creates v2 through the same change path, and the quality score goes from 40 to 100.
 8. **Agent runs**: the full trace of each agent run (model, tool calls, submission).
 9. **Audit log**: every decision is listed with actor, before/after state and comment.
 
 CLI equivalent: `hve-assurance demo` writes `out/before-change/rtm.md`, `out/rtm.md`, `out/change/CR-002-impact.json` and `out/change/CR-002-package.{json,md}`. The demo replays scripted reviewer decisions from `data/kyc_poc/decisions.json`; the system never approves anything itself.
 
-Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.workspace/demo.db hve-assurance serve`), then `python scripts/demo/record_demo.py --provider azure|groq|offline` drives these steps in Edge and writes `out/demo/demo.webm`, one screenshot per step and `steps.json` captions (22 steps). Applying a change request without naming a provider reuses the provider the project was ingested with.
+Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.workspace/demo.db hve-assurance serve`), then `python scripts/demo/record_demo.py --provider azure|groq|offline` drives these steps in Edge and writes `out/demo/demo.webm`, one screenshot per step and `steps.json` captions (27 steps). Applying a change request without naming a provider reuses the provider the project was ingested with.
 
 ## Evaluation (spec §12)
 
@@ -165,7 +168,7 @@ The offline results hold without git history (`--repo data/kyc_poc/repo`). The c
   - linking hierarchy;
   - strict-schema adapter.
 - **[src/hve_assurance/assurance](src/hve_assurance/assurance):** RTM, coverage, units and consistency, quality, versioning, approvals, impact, change package.
-- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0007`), plus the repository layer.
+- **[src/hve_assurance/db](src/hve_assurance/db):** SQLAlchemy models and Alembic migrations (`0001`–`0008`), plus the repository layer.
 - **[src/hve_assurance/graph](src/hve_assurance/graph):** the `GraphStore` contract, memory and Neo4j stores, and Neo4j sync.
 - **[web/](web):** React 19 + TypeScript + TanStack Query + Tailwind v4 + React Flow.
   - The design system comes from the UI UX Pro Max skill ([design-system/hve-assurance/MASTER.md](design-system/hve-assurance/MASTER.md)).
@@ -204,12 +207,40 @@ Agents investigate and **propose**; they never decide. They run in [src/hve_assu
   - Evaluation: impact recall is **90% without the agent and 100% with it**; both agent items are correct and the decoy is not flagged.
   - **Live (Groq `qwen/qwen3.8-27b`):** the model searched for the old size and the "PDF only" phrasing, read both docs and nothing else that mattered, then explored further until its conversation exceeded the provider's 7,000 input-tokens-per-minute limit (HTTP 413). The runtime now replaces older tool results with a short "elided" note and retries in that case. On the re-run the compaction kicked in once and the model recovered. It proposed exactly `docs/customer-faq.md` and `docs/support-macros.md`, both citations verified and nothing dropped. It also read the decoy `docs/release-notes.md` and correctly left it out (23 tool calls, 9 LLM calls, about 31k tokens). Groq rejected a few malformed tool calls (invented tool names, a missing argument); each went back to the model, which corrected it.
   - Migration `0006` adds `impact_items.origin`.
-- **Planned:** an HVE orchestrator needs a real HVE Core and Copilot setup. Until then it is out of scope.
+
+## HVE orchestrator
+
+The orchestrator ([hve_orchestrator.py](src/hve_assurance/hve_orchestrator.py), [handoff_service.py](src/hve_assurance/api/handoff_service.py)) closes the loop of the spec's workflow: hand the change package to HVE Core, follow its work, and check that the change is really done. It is **deterministic**: no LLM, and it never implements, approves or clears evidence itself.
+
+1. **Hand off** (change page → *Hand off to HVE Core*, `POST …/change-requests/{cr}/handoff`).
+   - A project on the bundled sample gets its own git clone under `build/hve_workspace/<project>-<id>` (`HVE_WORKSPACE_DIR` overrides), which becomes the project's repository (audited). A project with its own repository is used in place. The sample repository keeps its seeded defects.
+   - The package is written to `.copilot-tracking/handoff/<date>/<cr>-change-package.{md,json}` and committed, as the input for `rpi-research`. It asks HVE Core to reference the change-request ID in every RPI artifact.
+   - The impacted files are hashed at this point.
+2. **Follow.** Progress is read from the research, plan, changes and review artifacts that reference the change-request ID.
+3. **Closure check** (*Run closure check*, `POST …/handoff/check`) re-ingests the repository and its JUnit results, then checks the package's definition of done:
+
+| Check | Blocks closure | Passes when |
+|---|---|---|
+| RPI phases | yes | research, plan, changes and review artifacts reference the change request |
+| Review findings | yes | no unresolved High/Critical finding on the requirement |
+| Criteria | yes | every criterion of the new version has a linked (not only proposed) test that passes in JUnit |
+| Stale evidence | yes | no stale link remains |
+| Contradictions | yes | configuration, contract and UI agree with the new version |
+| Files | yes | every file a person confirmed as affected (and every undecided direct item) changed since the handoff |
+| Approval | yes, by a person | the new version is approved against its current content hash |
+| Undecided candidates | no | flagged when indirect/possible candidates stayed the same and nobody decided |
+| Source document | no | flagged while the BRD still states the superseded wording |
+
+The verdict is `open`, `awaiting-human` (only the approval is missing) or `closed`. Every handoff and check is audited, and the **HVE handoffs** page lists them.
+
+Two human rules support it. A stale link clears only when its evidence changes, so it can never be confirmed back; a person may **reject** it when it no longer applies, such as the link to the task that implemented the old version. And an older approval stops counting as stale once a person approves the current content.
+
+**HVE Core is simulated in this repository.** It runs as Copilot agents in VS Code, which can't be driven from here. `python scripts/hve_core_simulator.py --workspace <workspace> --cr CR-002 [--leave-out <file>]` applies a prepared, clearly labelled change set in its place (`data/kyc_poc/hve_simulation/CR-002/`: code, contract, UI, tests, docs and the four RPI artifacts for HVE-TASK-009), commits it with task IDs and regenerates JUnit. With a real HVE Core you run its RPI agents on the handoff file instead; nothing else changes. Migration `0008` adds `hve_handoffs`.
 
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 228 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 245 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:
@@ -229,6 +260,7 @@ Some tests need external services and are skipped when those aren't available:
 - **Consistency checks** cover file size and file type deterministically. General contradictions (ADR vs. plan, performance thresholds) are a stretch goal.
 - **No authentication.** The reviewer name is self-declared, and every action is still audited. SSO and role-based approval (spec §14 multi-role) are future work.
 - **Assertion-level verification** of whether a test really checks its criterion relies on declared IDs, rules and the LLM. Mutation testing would be stronger.
+- **HVE Core is simulated.** The orchestrator's handoff and closure check are real; the HVE Core run is a prepared change set. Running real HVE Core agents on the handoff file is the next step.
 - **Generated HVE artifacts** follow hve-core `cfbba35`. Template changes upstream may need parser updates; missing fields surface as warnings.
 
 See [docs/hve-format.md](docs/hve-format.md) for the HVE artifact formats and [CLAUDE.md](CLAUDE.md) for the project invariants.

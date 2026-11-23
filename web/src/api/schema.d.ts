@@ -483,6 +483,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Handoffs */
+        get: operations["list_handoffs_api_projects__project_id__handoffs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Handoff */
+        get: operations["get_handoff_api_projects__project_id__change_requests__cr_id__handoff_get"];
+        put?: never;
+        /** Create Handoff */
+        post: operations["create_handoff_api_projects__project_id__change_requests__cr_id__handoff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/change-requests/{cr_id}/handoff/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Closure Check */
+        post: operations["closure_check_api_projects__project_id__change_requests__cr_id__handoff_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/findings": {
         parameters: {
             query?: never;
@@ -915,6 +967,34 @@ export interface components {
             /** Decided */
             decided: number;
         };
+        /** ClosureCheckIn */
+        ClosureCheckIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Provider
+             * @description AI provider for re-ingestion; default: the project's
+             */
+            provider?: string | null;
+        };
+        /** ClosureCheckOut */
+        ClosureCheckOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "human" | "warn";
+            /** Blocking */
+            blocking: boolean;
+            /** Details */
+            details: string[];
+            /** Action */
+            action: string | null;
+        };
         /** ConsistencyOut */
         ConsistencyOut: {
             /** Contradictions */
@@ -1142,6 +1222,52 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HandoffIn */
+        HandoffIn: {
+            /** Actor */
+            actor: string;
+        };
+        /** HandoffOut */
+        HandoffOut: {
+            /** Cr Id */
+            cr_id: string;
+            /** Requirement Id */
+            requirement_id: string;
+            /** To Version */
+            to_version: number;
+            /** Workspace */
+            workspace: string;
+            /** Handoff Paths */
+            handoff_paths: string[];
+            /** Base Commit */
+            base_commit: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "handed-off" | "research" | "plan" | "changes" | "review";
+            /** Verdict */
+            verdict: ("open" | "awaiting-human" | "closed") | null;
+            /** Progress */
+            progress: {
+                [key: string]: string[];
+            };
+            /** Checks */
+            checks: components["schemas"]["ClosureCheckOut"][];
+            /** Created By */
+            created_by: string;
+            /** Created At */
+            created_at: string;
+            /** Checked By */
+            checked_by: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Simulator Command
+             * @description Demo only: the command that plays HVE Core's part (simulated)
+             */
+            simulator_command: string;
+        };
         /** Health */
         Health: {
             /**
@@ -1319,6 +1445,11 @@ export interface components {
             /** Updated At */
             updated_at: string;
             agent_assessment?: components["schemas"]["LinkAssessmentInfo"] | null;
+            /**
+             * Stale Reason
+             * @description Set while the link's evidence is stale (until it changes)
+             */
+            stale_reason?: string | null;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -2664,6 +2795,141 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_handoffs_api_projects__project_id__handoffs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_handoff_api_projects__project_id__change_requests__cr_id__handoff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_handoff_api_projects__project_id__change_requests__cr_id__handoff_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoffIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    closure_check_api_projects__project_id__change_requests__cr_id__handoff_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cr_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffOut"];
                 };
             };
             /** @description Validation Error */

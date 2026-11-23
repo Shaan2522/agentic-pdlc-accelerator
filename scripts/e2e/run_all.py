@@ -27,7 +27,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ["/", "/requirements", "/requirements/REQ-014", "/rtm", "/graph", "/links", "/changes", "/coverage",
-         "/consistency", "/quality", "/findings", "/agents", "/investigation", "/audit"]
+         "/consistency", "/quality", "/findings", "/agents", "/investigation", "/handoffs", "/audit"]
 GLYPHS = re.compile("[✓✗▲◐↻⬇↺●○]")
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 
@@ -64,7 +64,7 @@ def main() -> int:
         print(f"ingesting {pid} ...")
         _api(base, f"/api/projects/{pid}/runs", {})
     crs = _api(base, f"/api/projects/{pid}/change-requests")
-    pages = PAGES + [f"/changes/{c['cr_id']}" for c in crs[:1]]
+    pages = PAGES + [f"/changes/{c['cr_id']}" for c in crs]
 
     axe_path = ROOT / "web" / "node_modules" / "axe-core" / "axe.min.js"
     axe = axe_path.read_text(encoding="utf-8") if axe_path.exists() else None

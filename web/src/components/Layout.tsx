@@ -4,6 +4,7 @@ import {
   ClockCounterClockwise,
   Robot,
   Detective,
+  FlowArrow,
   GitPullRequest,
   Gauge,
   Graph,
@@ -32,7 +33,13 @@ const NAV: { group: string; items: { to: string; label: string; icon: Icon }[] }
       { to: "/links", label: "Link review", icon: ArrowsLeftRight },
     ],
   },
-  { group: "Change", items: [{ to: "/changes", label: "Change impact", icon: GitPullRequest }] },
+  {
+    group: "Change",
+    items: [
+      { to: "/changes", label: "Change impact", icon: GitPullRequest },
+      { to: "/handoffs", label: "HVE handoffs", icon: FlowArrow },
+    ],
+  },
   {
     group: "AI agents",
     items: [

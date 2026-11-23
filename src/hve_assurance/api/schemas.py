@@ -293,6 +293,7 @@ class LinkOut(BaseModel):
     active: bool
     updated_at: str
     agent_assessment: LinkAssessmentInfo | None = None
+    stale_reason: str | None = Field(None, description="Set while the link's evidence is stale (until it changes)")
 
 
 class LinkDecision(BaseModel):
@@ -584,3 +585,42 @@ class ProposalDecision(BaseModel):
     decision: Literal["accept", "dismiss", "reset"]
     actor: str = Field(min_length=2, max_length=100)
     comment: str | None = Field(None, max_length=1000)
+
+
+# ---- HVE orchestration (handoff to HVE Core and closure check)
+
+
+class HandoffIn(BaseModel):
+    actor: str = Field(min_length=2, max_length=100)
+
+
+class ClosureCheckIn(BaseModel):
+    actor: str = Field(min_length=2, max_length=100)
+    provider: str | None = Field(None, description="AI provider for re-ingestion; default: the project's")
+
+
+class ClosureCheckOut(BaseModel):
+    id: str
+    title: str
+    status: Literal["pass", "fail", "human", "warn"]
+    blocking: bool
+    details: list[str]
+    action: str | None
+
+
+class HandoffOut(BaseModel):
+    cr_id: str
+    requirement_id: str
+    to_version: int
+    workspace: str
+    handoff_paths: list[str]
+    base_commit: str | None
+    stage: Literal["handed-off", "research", "plan", "changes", "review"]
+    verdict: Literal["open", "awaiting-human", "closed"] | None
+    progress: dict[str, list[str]]
+    checks: list[ClosureCheckOut]
+    created_by: str
+    created_at: str
+    checked_by: str | None
+    checked_at: str | None
+    simulator_command: str = Field(description="Demo only: the command that plays HVE Core's part (simulated)")

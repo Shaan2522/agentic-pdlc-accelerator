@@ -95,13 +95,14 @@ function Row({ l, disabled, onDecide }: { l: TraceLink; disabled: boolean; onDec
         )}
       </td>
       <td className="whitespace-nowrap">
-        {reviewable ? (
+        {reviewable ? (<>
           <div className="flex gap-1.5">
-            {l.status !== "confirmed" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("confirm")}><Check size={14} weight="bold" aria-hidden /> Confirm</button>}
+            {l.status !== "confirmed" && !l.stale_reason && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("confirm")}><Check size={14} weight="bold" aria-hidden /> Confirm</button>}
             {l.status !== "rejected" && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reject")}><X size={14} weight="bold" aria-hidden /> Reject</button>}
             {l.human_decision && <button className="btn-ghost !px-2 !py-1 text-xs" disabled={disabled} onClick={() => onDecide("reset")}><ArrowCounterClockwise size={14} aria-hidden /> Reset</button>}
           </div>
-        ) : (
+          {l.status === "stale" && <p className="mt-1 max-w-48 whitespace-normal text-[11px] text-muted-foreground">Clears when its evidence changes. Reject it if it no longer applies.</p>}
+        </>) : (
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><LockSimple size={12} aria-hidden /> evidence-backed</span>
         )}
       </td>

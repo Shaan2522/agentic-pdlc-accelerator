@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, type ImpactDecision, type ImpactItem } from "../api/client";
 import { QueryState } from "../components/NeedsIngestion";
+import { HandoffPanel } from "../components/HandoffPanel";
 import { PageHeader, Pill, SeverityBadge } from "../components/ui";
 import { useActor, useProject } from "../project";
 
@@ -214,6 +215,8 @@ export default function ChangeDetail() {
               </div>
             ))}
           </section>
+
+          <HandoffPanel crId={crId} actor={actor} />
 
           <section aria-labelledby="pkg" className="card p-5">
             <h2 id="pkg" className="text-base font-semibold">HVE change package</h2>

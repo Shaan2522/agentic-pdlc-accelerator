@@ -15,6 +15,7 @@ import Coverage from "./pages/Coverage";
 import Quality from "./pages/Quality";
 import Agents from "./pages/Agents";
 import Investigation from "./pages/Investigation";
+import Handoffs from "./pages/Handoffs";
 import { ProjectProvider } from "./project";
 import { Loading } from "./components/ui";
 
@@ -43,6 +44,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="links" element={<Links />} />
               <Route path="changes" element={<Changes />} />
               <Route path="changes/:crId" element={<ChangeDetail />} />
+              <Route path="handoffs" element={<Handoffs />} />
               <Route path="coverage" element={<Coverage />} />
               <Route path="consistency" element={<Consistency />} />
               <Route path="quality" element={<Quality />} />

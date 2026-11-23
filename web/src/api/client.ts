@@ -38,6 +38,8 @@ export type AgentRunDetail = S["AgentRunDetail"];
 export type AgentStep = S["AgentStepOut"];
 export type AgentProposal = S["AgentProposalOut"];
 export type ProposalDecision = S["ProposalDecision"];
+export type Handoff = S["HandoffOut"];
+export type ClosureCheck = S["ClosureCheckOut"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -117,6 +119,13 @@ export const api = {
   changeRequest: (projectId: string, crId: string) => request<ChangeRequestDetail>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}`),
   decideImpact: (projectId: string, crId: string, itemId: number, body: ImpactDecision) =>
     request<ImpactItem>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/impact/${itemId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  handoffs: (projectId: string) => request<Handoff[]>(`${p(projectId)}/handoffs`),
+  handoff: (projectId: string, crId: string) =>
+    request<Handoff | null>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/handoff`),
+  handOff: (projectId: string, crId: string, actor: string) =>
+    request<Handoff>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/handoff`, { method: "POST", body: JSON.stringify({ actor }) }),
+  closureCheck: (projectId: string, crId: string, actor: string) =>
+    request<Handoff>(`${p(projectId)}/change-requests/${encodeURIComponent(crId)}/handoff/check`, { method: "POST", body: JSON.stringify({ actor }) }),
   packageUrl: (projectId: string, crId: string, fmt: "json" | "md") =>
     `${p(projectId)}/change-requests/${encodeURIComponent(crId)}/package${fmt === "md" ? ".md" : ""}`,
 };

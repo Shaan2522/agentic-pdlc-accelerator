@@ -1,0 +1,22 @@
+{
+  "change_request": "CR-002",
+  "label": "SIMULATED HVE Core run: a prepared change set stands in for rpi-research, rpi-plan, rpi-implement and rpi-review",
+  "commits": [
+    {"subject": "HVE-TASK-009: research and plan for CR-002 (photo formats, 10 MB)",
+     "paths": [".copilot-tracking/research/2026-11-24/kyc-upload-photo-formats-research.md",
+               ".copilot-tracking/plans/2026-11-24/kyc-upload-photo-formats-plan.md"],
+     "date": "2026-11-24T10:00:00+00:00"},
+    {"subject": "HVE-TASK-009 P01-T01: accept PDF, JPG and PNG up to 10 MB",
+     "paths": ["src/kyc/config.py", "src/kyc/upload_validator.py"], "date": "2026-11-25T09:00:00+00:00"},
+    {"subject": "HVE-TASK-009 P01-T02: align the API contract and the upload form",
+     "paths": ["api/openapi.yaml", "frontend/upload_form.js"], "date": "2026-11-25T09:30:00+00:00"},
+    {"subject": "HVE-TASK-009 P02-T01: boundary and format tests for 10 MB",
+     "paths": ["tests/test_upload_validator.py"], "date": "2026-11-25T10:00:00+00:00"},
+    {"subject": "HVE-TASK-009 P02-T02: customer FAQ and support macros",
+     "paths": ["docs/customer-faq.md", "docs/support-macros.md"], "date": "2026-11-25T10:30:00+00:00"},
+    {"subject": "HVE-TASK-009: changes record and review log",
+     "paths": [".copilot-tracking/changes/2026-11-25/kyc-upload-photo-formats-changes.md",
+               ".copilot-tracking/reviews/logs/2026-11-25/kyc-upload-photo-formats-review.md"],
+     "date": "2026-11-25T11:00:00+00:00"}
+  ]
+}

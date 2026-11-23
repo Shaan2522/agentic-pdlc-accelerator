@@ -1597,6 +1597,231 @@
         }
       }
     },
+    "/api/projects/{project_id}/handoffs": {
+      "get": {
+        "tags": [
+          "orchestration"
+        ],
+        "summary": "List Handoffs",
+        "operationId": "list_handoffs_api_projects__project_id__handoffs_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HandoffOut"
+                  },
+                  "title": "Response List Handoffs Api Projects  Project Id  Handoffs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}/handoff": {
+      "get": {
+        "tags": [
+          "orchestration"
+        ],
+        "summary": "Get Handoff",
+        "operationId": "get_handoff_api_projects__project_id__change_requests__cr_id__handoff_get",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HandoffOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Handoff Api Projects  Project Id  Change Requests  Cr Id  Handoff Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "orchestration"
+        ],
+        "summary": "Create Handoff",
+        "operationId": "create_handoff_api_projects__project_id__change_requests__cr_id__handoff_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/change-requests/{cr_id}/handoff/check": {
+      "post": {
+        "tags": [
+          "orchestration"
+        ],
+        "summary": "Closure Check",
+        "operationId": "closure_check_api_projects__project_id__change_requests__cr_id__handoff_check_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureCheckIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/findings": {
       "get": {
         "tags": [
@@ -2991,6 +3216,87 @@
         ],
         "title": "ChangeRequestOut"
       },
+      "ClosureCheckIn": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "AI provider for re-ingestion; default: the project's"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actor"
+        ],
+        "title": "ClosureCheckIn"
+      },
+      "ClosureCheckOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "human",
+              "warn"
+            ],
+            "title": "Status"
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking"
+          },
+          "details": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Details"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "blocking",
+          "details",
+          "action"
+        ],
+        "title": "ClosureCheckOut"
+      },
       "ConsistencyOut": {
         "properties": {
           "contradictions": {
@@ -3644,6 +3950,157 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HandoffIn": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Actor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actor"
+        ],
+        "title": "HandoffIn"
+      },
+      "HandoffOut": {
+        "properties": {
+          "cr_id": {
+            "type": "string",
+            "title": "Cr Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace"
+          },
+          "handoff_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Handoff Paths"
+          },
+          "base_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Commit"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "handed-off",
+              "research",
+              "plan",
+              "changes",
+              "review"
+            ],
+            "title": "Stage"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "awaiting-human",
+                  "closed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "progress": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Progress"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureCheckOut"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "simulator_command": {
+            "type": "string",
+            "title": "Simulator Command",
+            "description": "Demo only: the command that plays HVE Core's part (simulated)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cr_id",
+          "requirement_id",
+          "to_version",
+          "workspace",
+          "handoff_paths",
+          "base_commit",
+          "stage",
+          "verdict",
+          "progress",
+          "checks",
+          "created_by",
+          "created_at",
+          "checked_by",
+          "checked_at",
+          "simulator_command"
+        ],
+        "title": "HandoffOut"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -4179,6 +4636,18 @@
                 "type": "null"
               }
             ]
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason",
+            "description": "Set while the link's evidence is stale (until it changes)"
           }
         },
         "type": "object",

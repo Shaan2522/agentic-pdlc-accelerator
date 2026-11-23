@@ -89,3 +89,16 @@ Items marked *(inferred)* are not confirmed by a template. The parser treats the
 ## HVE Assurance conventions on top of RPI
 - Requirement IDs (`REQ-nnn`) in a plan task's `Requirements:` bullets, or in a review finding's `Related scope:`, are read as exact-ID trace links.
 - Plan `References:` links and changes `Files:` links become `PlanStep MODIFIES CodeArtifact` and `HVETask TOUCHES_FILE CodeArtifact`.
+
+## Handoff file (HVE Assurance, not an hve-core format)
+
+The HVE orchestrator writes each change package into the repository HVE Core works in:
+
+```
+.copilot-tracking/handoff/YYYY-MM-DD/<cr-slug>-change-package.md     # task description for rpi-research
+.copilot-tracking/handoff/YYYY-MM-DD/<cr-slug>-change-package.json   # same package, machine-readable
+```
+
+It asks HVE Core to reference the change-request ID (for example `CR-002`) in every research, plan, changes and review
+artifact. That reference is how the orchestrator follows progress. The RPI parser and the code scanner ignore the
+`handoff/` folder.

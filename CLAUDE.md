@@ -40,6 +40,13 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 - The impact analyst (`impact_analyst.py`) runs after `analyse_impact` for every change request. It proposes affected files outside the graph, each with a citation that `review()` verifies. These become `possible` items with `origin="agent"` (`impact_items.origin`, migration 0006). It never removes or re-categorises deterministic items. Ground-truth impact entries with `outside_graph: true` are reachable only by the agent; `tests/test_change.py` scores the deterministic analysis without them.
 - Runs are stored in `agent_runs` (one row per run, full trace) and listed at `/api/projects/{id}/agent-runs` and on the Agent runs page.
 
+## HVE orchestrator (`hve_orchestrator.py`, `api/handoff_service.py`)
+- Deterministic, no LLM. It hands the change package to HVE Core, follows the RPI artifacts that reference the CR ID, re-ingests, and checks the definition of done (`hve_handoffs`, migration 0008). It never implements, approves or clears evidence.
+- Handoff file: `.copilot-tracking/handoff/YYYY-MM-DD/<cr>-change-package.{md,json}` (ignored by the RPI parser and the code scanner).
+- Projects on the bundled sample get a git clone under `build/hve_workspace/<project>-<id>` (`HVE_WORKSPACE_DIR`), which becomes `project.repo_path`. Never hand off into `data/` or `build/kyc_poc_repo`.
+- HVE Core itself is **simulated** by `scripts/hve_core_simulator.py` with the prepared set in `data/kyc_poc/hve_simulation/CR-002/`. Keep it labelled as a simulation everywhere.
+- A stale link can be **rejected** by a person (it no longer applies) but never confirmed. An older approval stops counting as stale once the current content hash is approved.
+
 ## Invariants (never break these)
 1. **Never auto-approve AI-proposed items.** Extracted requirements and generated ACs start as `proposed-for-review`. Only an explicit human action sets `approved`.
 2. **Never overwrite requirement history.** Edits and change requests create a new `RequirementVersion` (graph key `REQ-xxx@vN`). Older versions are kept and marked `superseded`.

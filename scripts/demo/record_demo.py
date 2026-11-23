@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -174,6 +175,64 @@ def main() -> int:
              "The source is now the change-request document. The v1 approval is stale. Tests that still pass "
              "against v1 are linked as stale until their code actually changes.", full=True)
 
+        # 6c. HVE orchestrator: hand off, (simulated) HVE Core, closure check, human decisions, closed
+        page.goto(base + "/changes/CR-002")
+        panel = page.locator("section[aria-labelledby=handoff-h]")
+        expect(panel).to_be_visible(timeout=30000)
+        for doc in ("docs/customer-faq.md", "docs/support-macros.md"):        # accept the agent's two finds
+            card = page.locator("main li.card").filter(has_text=doc)
+            card.get_by_role("button", name="Affected", exact=True).click()
+            expect(card.get_by_text(re.compile(r"confirmed by"))).to_be_visible(timeout=20000)
+        panel.get_by_role("button", name="Hand off to HVE Core").click()
+        expect(panel.get_by_text("Not checked yet")).to_be_visible(timeout=60000)
+        panel.evaluate("e => e.scrollIntoView({block: 'start'})")
+        shot(page, "handoff", "Hand off to HVE Core",
+             "The QA lead accepts the agent's two documents as affected, then hands CR-002 off. The change package is "
+             "written into the repository HVE Core works in, as the input for rpi-research. HVE Assurance never "
+             "implements the change itself.")
+        workspace = page.request.get(f"{base}/api/projects/KYC-POC/change-requests/CR-002/handoff").json()["workspace"]
+        simulator = [sys.executable, str(ROOT / "scripts" / "hve_core_simulator.py"), "--workspace", workspace, "--cr", "CR-002"]
+        subprocess.run(simulator + ["--leave-out", "docs/support-macros.md"], check=True, capture_output=True)
+        panel.get_by_role("button", name="Run closure check").click()
+        expect(panel.get_by_text("Open: gaps remain")).to_be_visible(timeout=300000)
+        panel.evaluate("e => e.scrollIntoView({block: 'start'})")
+        shot(page, "closure-open", "Closure check: gaps remain",
+             "A simulated HVE Core run (clearly labelled; real HVE Core runs in VS Code) did research, plan, "
+             "implementation and review, but left the support macros unchanged. After re-ingesting, the check "
+             "finds that gap, a stale link to the task that implemented v1, and the missing v2 approval. Tests, "
+             "criteria and contradictions now pass.")
+
+        subprocess.run(simulator, check=True, capture_output=True)            # HVE Core finishes the work
+        page.goto(base + "/links")
+        expect(page.get_by_role("heading", name="Link review")).to_be_visible()
+        page.get_by_placeholder("your name").fill("qa.lead")
+        stale_row = page.locator("tr").filter(has_text="HVE-TASK-007").filter(has_text=re.compile(r"stale", re.I))
+        stale_row.get_by_role("button", name="Reject").click()
+        expect(page.locator("tr").filter(has_text="HVE-TASK-007").filter(has_text=re.compile(r"rejected", re.I)).first
+               ).to_be_visible(timeout=20000)
+        shot(page, "stale-reject", "QA lead rejects the superseded task link",
+             "A stale link clears only when its evidence changes; nobody can confirm it back. HVE-TASK-007 implemented "
+             "v1 and HVE-TASK-009 implements v2, so the QA lead rejects the old link. The decision is audited.")
+        page.goto(base + "/requirements/REQ-014")
+        expect(page.get_by_role("heading", name="REQ-014 · v2")).to_be_visible(timeout=30000)
+        page.get_by_label("Reviewer").first.fill("pat.po")
+        page.get_by_role("button", name="Approve v2").click()
+        expect(page.get_by_text("Decision recorded in the audit log.")).to_be_visible(timeout=20000)
+        page.goto(base + "/changes/CR-002")
+        panel = page.locator("section[aria-labelledby=handoff-h]")
+        panel.get_by_role("button", name="Run closure check").click()
+        expect(panel.get_by_text("Closed: definition of done met")).to_be_visible(timeout=300000)
+        panel.evaluate("e => e.scrollIntoView({block: 'start'})")
+        shot(page, "closure-closed", "Closure check: closed",
+             "HVE Core finished the support macros and the product owner approved v2. Every definition-of-done check "
+             "is met on evidence. Undecided low-confidence candidates and the outdated BRD wording are shown as "
+             "advisories that do not block closure.")
+        page.goto(base + "/handoffs")
+        expect(page.get_by_role("heading", name="HVE handoffs")).to_be_visible()
+        shot(page, "handoffs", "HVE handoffs",
+             "Every change package handed to HVE Core, with its progress through research, plan, implementation and "
+             "review, and its closure verdict.")
+
         # 7. human edit -> new version, quality improves
         page.goto(base + "/requirements/REQ-017")
         expect(page.get_by_role("heading", name="REQ-017 · v1")).to_be_visible(timeout=30000)
@@ -198,8 +257,9 @@ def main() -> int:
         page.goto(base + "/graph")
         expect(page.locator(".react-flow__node").first).to_be_visible(timeout=30000)
         shot(page, "graph", "Trace graph",
-             "REQ-014 v2 with its criteria, tests, results, HVE task, plan steps and code. Proposed links are "
-             "dashed; stale links are orange.")
+             "After closure: REQ-014 v2 traces to HVE-TASK-009 and its plan steps and code, and every criterion "
+             "to a passing test. All links are verified by exact IDs, git or JUnit evidence; the v2 approval is "
+             "bound to the current content hash.")
         page.goto(base + "/audit")
         expect(page.get_by_text("change-request-applied").first).to_be_visible()
         shot(page, "audit", "Audit log",
@@ -208,8 +268,8 @@ def main() -> int:
         page.goto(base + "/")
         expect(page.get_by_role("heading", name="Assurance dashboard")).to_be_visible()
         shot(page, "dashboard-after", "Dashboard after the demo",
-             "Governance now shows approvals, a stale approval, two change requests and the impact items still "
-             "awaiting review.", full=True)
+             "Governance now shows the valid v2 approval, the stale v1 approval kept for audit, two change "
+             "requests and the impact items still awaiting review.", full=True)
 
         video_path = page.video.path() if page.video else None
         ctx.close()

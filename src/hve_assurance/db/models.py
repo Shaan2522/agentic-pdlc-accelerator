@@ -262,6 +262,33 @@ class ChangePackageRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class HandoffRow(Base):
+    """A change package handed to HVE Core, and the closure checks run against HVE Core's results.
+
+    The orchestrator never implements anything and never approves: it hands off, observes the RPI artifacts HVE
+    Core writes, re-ingests, and records which definition-of-done checks hold."""
+
+    __tablename__ = "hve_handoffs"
+    __table_args__ = (UniqueConstraint("project_id", "change_request_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    change_request_id: Mapped[int] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"), index=True)
+    workspace: Mapped[str] = mapped_column(Text)                        # repository HVE Core works in
+    handoff_paths: Mapped[list] = mapped_column(JSONType, default=list)  # files written into the workspace
+    base_commit: Mapped[str | None] = mapped_column(String(64))
+    snapshot: Mapped[dict] = mapped_column(JSONType, default=dict)       # impacted file -> sha256 at handoff
+    stage: Mapped[str] = mapped_column(String(32), default="handed-off")  # handed-off | research | plan | changes | review
+    verdict: Mapped[str | None] = mapped_column(String(32))              # open | awaiting-human | closed
+    checks: Mapped[list] = mapped_column(JSONType, default=list)
+    progress: Mapped[dict] = mapped_column(JSONType, default=dict)       # phase -> RPI artifact paths
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    checked_by: Mapped[str | None] = mapped_column(String(100))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+
+
 class AgentRunRow(Base):
     """One bounded agent run: its full reasoning/tool trace and its (validated) submission.
 

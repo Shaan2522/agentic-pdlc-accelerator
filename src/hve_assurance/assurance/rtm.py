@@ -121,9 +121,10 @@ def build_rtm(store: GraphStore, findings: Iterable[Finding] = ()) -> tuple[list
             rr.amber.append("requirement not approved")
         if req.get("classification") == "ai-proposed":
             rr.amber.append("AI-proposed requirement without source passage")
-        for ap in approvals:
-            if ap.get("artifact_id") == rid and ap.get("decision") == "approved" \
-                    and ap.get("approved_hash") != req.get("content_hash"):
+        approved = [ap for ap in approvals if ap.get("artifact_id") == rid and ap.get("decision") == "approved"]
+        # an older approval is stale only until a human approves the current content again
+        if not any(ap.get("approved_hash") == req.get("content_hash") for ap in approved):
+            for ap in approved:
                 rr.red.append(f"stale approval by {ap.get('approver', '?')} (v{ap.get('artifact_version')})")
 
         # ---- implementation evidence

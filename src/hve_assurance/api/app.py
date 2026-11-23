@@ -42,7 +42,8 @@ from hve_assurance.assurance.approvals import approval_state
 from hve_assurance.assurance.coverage import coverage_report
 from hve_assurance.assurance.versioning import ChangeRequestError
 from hve_assurance.db.models import ApprovalRow, ChangePackageRow, ChangeRequestRow, ImpactItemRow, RequirementVersionRow
-from hve_assurance.db.models import AgentProposalRow, AgentRunRow
+from hve_assurance.db.models import AgentProposalRow, AgentRunRow, HandoffRow
+from hve_assurance.api import handoff_service as handoffs
 from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.agents.trace_investigator import link_key
@@ -463,6 +464,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
             rel_type=row.rel_type, status=row.status, link_source=row.link_source, confidence=row.confidence,
             evidence=row.evidence, creator=row.creator, human_decision=row.human_decision,
             decided_by=row.decided_by, active=row.active, updated_at=row.updated_at.isoformat(),
+            stale_reason=row.stale_reason,
             agent_assessment=s.LinkAssessmentInfo(proposal_id=a.id, verdict=a.verdict, verified=a.verified,
                                                   rationale=a.payload.get("rationale", "")) if a else None)
 
@@ -476,7 +478,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         if rel_type:
             q = q.where(TraceLinkRow.rel_type == rel_type)
         if reviewable:
-            q = q.where((TraceLinkRow.status.in_(["proposed"])) | TraceLinkRow.human_decision.is_not(None))
+            q = q.where((TraceLinkRow.status.in_(["proposed", "stale"])) | TraceLinkRow.human_decision.is_not(None))
         assessments = _assessments(session, project.id)
         return [_link_out(r, store, assessments) for r in session.scalars(q.order_by(TraceLinkRow.id))]
 
@@ -489,15 +491,18 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         if row.status == "verified":
             raise HTTPException(409, "Verified links are backed by deterministic evidence and cannot be "
                                      "changed by review; fix the underlying evidence instead.")
-        if row.status not in LINK_REVIEWABLE:
+        if row.stale_reason and body.decision == "confirm":
+            raise HTTPException(409, "A stale link clears only when its evidence changes. If it no longer applies "
+                                     "(for example a task superseded by newer work), reject it.")
+        if row.status not in LINK_REVIEWABLE | {"stale"}:
             raise HTTPException(409, f"Links with status {row.status!r} cannot be reviewed")
         before = {"status": row.status, "human_decision": row.human_decision, "decided_by": row.decided_by}
         if body.decision == "confirm":
             row.human_decision, row.status = "confirmed", "confirmed"
         elif body.decision == "reject":
             row.human_decision, row.status = "rejected", "rejected"
-        else:  # reset -> back to the machine proposal
-            row.human_decision, row.status = None, "proposed"
+        else:  # reset -> back to the machine proposal (a link that went stale returns to stale)
+            row.human_decision, row.status = None, "stale" if row.stale_reason else "proposed"
         row.decided_by = body.actor if body.decision != "reset" else None
         row.updated_at = utcnow()
         repo_db.audit(session, project.id, body.actor, f"link-{body.decision}", "trace_link",
@@ -725,6 +730,49 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return PlainTextResponse(pkg.markdown, media_type="text/markdown",
                                  headers={"Content-Disposition": f'attachment; filename="{cr_id}-package.md"'})
 
+    # ---- HVE orchestration: hand the package to HVE Core, follow its RPI work, check closure
+    @app.get("/api/projects/{project_id}/handoffs", response_model=list[s.HandoffOut], tags=["orchestration"])
+    def list_handoffs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        rows = session.scalars(select(HandoffRow).where(HandoffRow.project_id == project.id).order_by(HandoffRow.id.desc()))
+        return [_handoff_out(session.get(ChangeRequestRow, h.change_request_id), h) for h in rows]
+
+    @app.get("/api/projects/{project_id}/change-requests/{cr_id}/handoff", response_model=s.HandoffOut | None,
+             tags=["orchestration"])
+    def get_handoff(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+        cr = _get_cr(session, project, cr_id)
+        h = handoffs.get_handoff(session, project, cr)
+        return _handoff_out(cr, h) if h else None
+
+    @app.post("/api/projects/{project_id}/change-requests/{cr_id}/handoff", response_model=s.HandoffOut,
+              status_code=201, tags=["orchestration"])
+    def create_handoff(cr_id: str, body: s.HandoffIn, project: Project = Depends(get_project),
+                       session: Session = Depends(get_session)):
+        cr = _get_cr(session, project, cr_id)
+        try:
+            h = handoffs.hand_off(session, project, cr, body.actor)
+        except ChangeRequestConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (PathNotAllowed, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return _handoff_out(cr, h)
+
+    @app.post("/api/projects/{project_id}/change-requests/{cr_id}/handoff/check", response_model=s.HandoffOut,
+              tags=["orchestration"])
+    def closure_check(cr_id: str, body: s.ClosureCheckIn, request: Request, project: Project = Depends(get_project),
+                      session: Session = Depends(get_session)):
+        cr = _get_cr(session, project, cr_id)
+        h = handoffs.get_handoff(session, project, cr)
+        if h is None:
+            raise HTTPException(409, f"{cr_id} has not been handed off to HVE Core yet")
+        try:
+            h = handoffs.check_closure(session, project, cr, h, body.actor, body.provider)
+        except ChangeRequestConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (PathNotAllowed, FileNotFoundError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        request.app.state.graph.sync(session, project.id)
+        return _handoff_out(cr, h)
+
     # ---- findings / audit
     @app.get("/api/projects/{project_id}/findings", response_model=list[s.FindingOut], tags=["assurance"])
     def list_findings(project: Project = Depends(get_project), session: Session = Depends(get_session)):
@@ -797,6 +845,16 @@ def _cr_out(session: Session, r: ChangeRequestRow, items: list[ImpactItemRow] | 
         document_path=r.document_path, applied_by=r.applied_by, applied_at=r.applied_at.isoformat(),
         provider=r.provider, impact_summary=r.impact_summary,
         counts=dict(Counter(i.category for i in items)), decided=sum(1 for i in items if i.status != "proposed"))
+
+
+def _handoff_out(cr: ChangeRequestRow, h: HandoffRow) -> s.HandoffOut:
+    return s.HandoffOut(
+        cr_id=cr.cr_id, requirement_id=cr.requirement_id, to_version=cr.to_version, workspace=h.workspace,
+        handoff_paths=h.handoff_paths or [], base_commit=h.base_commit, stage=h.stage, verdict=h.verdict,
+        progress=h.progress or {}, checks=[s.ClosureCheckOut(**c) for c in (h.checks or [])], created_by=h.created_by,
+        created_at=h.created_at.isoformat(), checked_by=h.checked_by,
+        checked_at=h.checked_at.isoformat() if h.checked_at else None,
+        simulator_command=f"python scripts/hve_core_simulator.py --workspace {h.workspace} --cr {cr.cr_id}")
 
 
 def _package(session: Session, cr: ChangeRequestRow) -> ChangePackageRow:

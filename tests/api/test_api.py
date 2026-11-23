@@ -589,3 +589,92 @@ def test_criterion_keeps_its_own_source_document_across_versions(ingested):
     by_id = {c["criterion_id"]: c for c in d["criteria"]}
     assert (by_id["AC-014-04"]["document"], by_id["AC-014-04"]["line_start"]) == ("brd/KYC_BRD_v1.md", 61)
     assert by_id["AC-014-01"]["document"] == "change_requests/CR-002.md"         # modified by the CR
+
+
+# ---------------------------------------------------------------------------- step 14: HVE orchestrator
+
+
+@pytest.fixture
+def hve_workspace(monkeypatch):
+    """Per-test workspace root inside the project (git marks objects read-only on Windows)."""
+    import stat
+
+    rel = f".workspace/test-hve-workspaces/{uuid.uuid4().hex[:8]}"
+    monkeypatch.setenv("HVE_WORKSPACE_DIR", rel)
+    yield REPO_ROOT / rel
+
+    def onexc(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    if (REPO_ROOT / rel).exists():
+        shutil.rmtree(REPO_ROOT / rel, onexc=onexc)
+
+
+def _simulate(workspace, leave_out=()):
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from hve_core_simulator import simulate
+
+    return simulate(workspace, "CR-002", REPO_ROOT / "data" / "kyc_poc", set(leave_out))
+
+
+def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
+    c = ingested
+    assert _approve(c, "REQ-014", 1).status_code == 201
+    c.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    assert c.get(f"{P}/change-requests/CR-002/handoff").json() is None
+    assert c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).status_code == 409
+
+    # the impact review a person does before handing off
+    for it in c.get(f"{P}/change-requests/CR-002").json()["items"]:
+        decision = ("not-affected" if it["title"] == "src/kyc/storage.py" else
+                    "confirm" if it["category"] == "direct" or it["origin"] == "agent" else None)
+        if decision:
+            c.patch(f"{P}/change-requests/CR-002/impact/{it['id']}", json={"decision": decision, "actor": "qa.lead"})
+
+    h = c.post(f"{P}/change-requests/CR-002/handoff", json={"actor": "rm.lead"})
+    assert h.status_code == 201, h.text
+    h = h.json()
+    ws = REPO_ROOT / h["workspace"]
+    assert ws.is_relative_to(hve_workspace) and h["stage"] == "handed-off" and h["verdict"] is None
+    handoff_md = (ws / h["handoff_paths"][0]).read_text(encoding="utf-8")
+    assert handoff_md.startswith("# Change package CR-002") and "Reference `CR-002`" in handoff_md
+    assert (REPO_ROOT / "data/kyc_poc/repo/src/kyc/config.py").read_text().count("5 * 1024 * 1024") == 1   # sample untouched
+    assert c.post(f"{P}/change-requests/CR-002/handoff", json={"actor": "rm.lead"}).status_code == 409
+
+    # before HVE Core has done anything: open, with the reasons
+    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    status = {x["id"]: x["status"] for x in h["checks"]}
+    assert h["verdict"] == "open" and h["stage"] == "handed-off"
+    assert status["rpi"] == status["contradictions"] == status["files"] == "fail" and status["approval"] == "human"
+
+    # simulated HVE Core leaves one confirmed document out: the closure check catches it
+    _simulate(ws, leave_out={"docs/support-macros.md"})
+    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    checks = {x["id"]: x for x in h["checks"]}
+    assert h["stage"] == "review" and h["verdict"] == "open"
+    assert checks["rpi"]["status"] == checks["criteria"]["status"] == checks["contradictions"]["status"] == "pass"
+    assert checks["files"]["status"] == "fail" and "docs/support-macros.md" in " ".join(checks["files"]["details"])
+    assert checks["stale"]["status"] == "fail" and "HVE-TASK-007" in " ".join(checks["stale"]["details"])
+
+    # the rest of the work; humans resolve what only they may: the superseded task link and the v2 approval
+    _simulate(ws)
+    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    assert {x["id"] for x in h["checks"] if x["blocking"] and x["status"] != "pass"} == {"stale", "approval"}
+    stale = [l for l in c.get(f"{P}/links").json() if l["status"] == "stale"]
+    assert [l["dst_key"] for l in stale] == ["TASK:HVE-TASK-007"]
+    assert c.patch(f"{P}/links/{stale[0]['id']}", json={"decision": "confirm", "actor": "qa.lead"}).status_code == 409
+    assert c.patch(f"{P}/links/{stale[0]['id']}", json={"decision": "reject", "actor": "qa.lead",
+                                                         "comment": "Implemented v1; superseded by HVE-TASK-009"}).status_code == 200
+    assert c.patch(f"{P}/links/{stale[0]['id']}", json={"decision": "confirm", "actor": "qa.lead"}).status_code == 409
+    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    assert h["verdict"] == "awaiting-human"                    # only the approval is left, and only a person gives it
+    assert _approve(c, "REQ-014", 2).status_code == 201
+    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    assert h["verdict"] == "closed", h["checks"]
+    rtm = {r["requirement_id"]: r for r in c.get(f"{P}/rtm").json()}
+    assert rtm["REQ-014"]["assurance_status"] == "green"
+    assert c.get(f"{P}/handoffs").json()[0]["verdict"] == "closed"
+    actions = [a["action"] for a in c.get(f"{P}/audit").json()]
+    assert {"repository-workspace-created", "hve-handoff", "hve-closure-check", "link-reject"} <= set(actions)
