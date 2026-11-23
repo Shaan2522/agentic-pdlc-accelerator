@@ -87,18 +87,23 @@ LLM calls use strict `json_schema` output. If the provider rejects that, they fa
    - the failing `test_infected_document_never_stored` and review finding RV-001 make it red;
    - the graph shows the full trace.
 3. **Consistency**: the frontend accepts JPG, and OpenAPI declares 10 MB, while REQ-014 says PDF up to 5 MB.
-4. **Link review**: confirm or reject the 6 links that rules or AI proposed. Verified links are locked.
+4. **Link review**: confirm or reject the 6 links that rules or AI proposed, each with the trace investigator's verdict. Verified links are locked.
+   **Trace investigation**: the agent's draft tests for AC-018-01/02 (checked for syntax, criterion ID and imports) and its orphan-test review. Accept one as QA lead.
 5. **REQ-014 → Approve v1** as product owner.
 6. **Change impact → Apply CR-002**, which changes REQ-014 to PDF/JPG/PNG up to 10 MB:
    - v2 is created and v1 is superseded;
    - the v1 approval is **stale**;
    - 18 impact items appear: direct, indirect and possible, the frontend found by a rule rather than a link;
+   - the impact-analyst agent adds the customer FAQ and support macros, which no link reaches, each with a verified citation;
    - five contradictions against v2 (the code still implements v1);
    - *Confirm all direct*, then download the **HVE change package**.
 7. **REQ-017 → Edit…**: make it measurable. That creates v2 through the same change path, and the quality score goes from 40 to 100.
-8. **Audit log**: every decision is listed with actor, before/after state and comment.
+8. **Agent runs**: the full trace of each agent run (model, tool calls, submission).
+9. **Audit log**: every decision is listed with actor, before/after state and comment.
 
 CLI equivalent: `hve-assurance demo` writes `out/before-change/rtm.md`, `out/rtm.md`, `out/change/CR-002-impact.json` and `out/change/CR-002-package.{json,md}`. The demo replays scripted reviewer decisions from `data/kyc_poc/decisions.json`; the system never approves anything itself.
+
+Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.workspace/demo.db hve-assurance serve`), then `python scripts/demo/record_demo.py --provider azure|groq|offline` drives these steps in Edge and writes `out/demo/demo.webm`, one screenshot per step and `steps.json` captions (22 steps). Applying a change request without naming a provider reuses the provider the project was ingested with.
 
 ## Evaluation (spec §12)
 
