@@ -1,0 +1,121 @@
+{
+  "provider": "azure",
+  "model": "gpt-4.1",
+  "dataset": "rx_refill_holdout",
+  "held_out": true,
+  "ground_truth_sha256": "abaddb19fe1f2cc99ca5ed4012b0ad8eebca31c6d3d8b4905269a53b9afcd6d3",
+  "llm_calls": 13,
+  "llm_cache_hits": 0,
+  "llm_warnings": [],
+  "metrics": {
+    "requirement_extraction": {
+      "tp": 11,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "provenance_coverage": 1.0,
+    "source_criteria": {
+      "tp": 16,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "test_criterion_links": {
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "missing_test_detection": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "failing_test_detection": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "orphan_test_detection": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "contradiction_detection": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "quality_rule_recall": 1.0,
+    "impact": {
+      "expected": 17,
+      "predicted": 19,
+      "recall": 0.9412,
+      "precision": 0.8421,
+      "category_accuracy": 0.875,
+      "missed": [
+        "test_controlled_refill_goes_to_pharmacist_queue"
+      ],
+      "unexpected": [
+        "src/refills/models.py",
+        "src/refills/api.py",
+        "src/refills/audit.py"
+      ],
+      "not_impacted_violations": [
+        "src/refills/api.py",
+        "src/refills/audit.py"
+      ],
+      "without_agents": {
+        "recall": 0.8235,
+        "predicted": 17
+      },
+      "agent": {
+        "proposed": 2,
+        "correct": 2,
+        "outside_graph_found": 2
+      }
+    },
+    "stale_approvals": {
+      "recall": 1.0,
+      "false_stale": []
+    },
+    "package_completeness": 1.0,
+    "timing_seconds": {
+      "rtm_and_analysis": 39.615,
+      "change_impact_and_package": 29.246,
+      "total": 68.86,
+      "manual_baseline": null,
+      "reduction": "not measured (requires a timed manual exercise; see docs/metrics.md)"
+    }
+  },
+  "targets": {
+    "provenance_coverage": 0.95,
+    "missing_test_recall": 0.9,
+    "impact_recall": 0.8,
+    "impact_precision": 0.75,
+    "stale_approval_recall": 1.0,
+    "package_completeness": 1.0
+  },
+  "target_checks": {
+    "provenance_coverage": true,
+    "missing_test_recall": true,
+    "impact_recall": true,
+    "impact_precision": true,
+    "stale_approval_recall": true,
+    "package_completeness": true
+  },
+  "all_targets_met": true,
+  "evaluated_at": "2026-11-23T10:11:25.600122+00:00"
+}

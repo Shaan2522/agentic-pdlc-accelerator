@@ -17,7 +17,7 @@ import re
 from dataclasses import asdict, dataclass, field
 
 from hve_assurance.ai.schemas import LinkText, QualityReview
-from hve_assurance.assurance.units import has_threshold
+from hve_assurance.assurance.units import has_threshold, parse_duration_text
 from hve_assurance.models import RequirementVersion
 
 VAGUE_TERMS = [
@@ -74,9 +74,13 @@ def rule_issues(rv: RequirementVersion) -> list[Issue]:
     for term in vague:
         issues.append(Issue("vague-term", "medium", f"'{term}' is not measurable.", term))
     perf = PERFORMANCE_RE.search(s)
-    if perf and not has_threshold(s):
+    measurable = has_threshold(s) or bool(parse_duration_text(s))
+    if perf and not measurable:
         issues.append(Issue("missing-threshold", "high",
                             "Performance or timing claim without a numeric threshold and unit.", perf.group(0)))
+    elif vague and not measurable:
+        issues.append(Issue("missing-threshold", "high",
+                            "Vague claim without any measurable threshold or target.", vague[0]))
     modals = MODAL_RE.findall(s)
     if len(modals) >= 2 or re.search(r"\band then\b|;\s*\w+", s, re.I):
         clause = re.search(r"\band then\b[^.]*", s, re.I)

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from hve_assurance.agents.runtime import Agent, NoArgs, Policy, Tool
 from hve_assurance.ai.extraction import ExtractionResult, extract_requirements
-from hve_assurance.ai.offline import STRONG_MODAL
+from hve_assurance.ai.offline import STRONG_MODAL, _non_normative
 from hve_assurance.ai.schemas import CandidateCriterion, CandidateRequirement, ExtractionOutput
 from hve_assurance.ids import EXPLICIT_AC_ID, EXPLICIT_REQ_ID
 from hve_assurance.ai.offline import OfflineProvider
@@ -114,7 +114,7 @@ class RequirementsAnalyst(Agent):
             covered = any(a <= b.line_end and e >= b.line_start for a, e in spans)
             if m and m.group(0) not in extracted:
                 missing.append({"id": m.group(0), "section": b.section, "lines": f"{b.line_start}-{b.line_end}"})
-            elif not m and not covered and STRONG_MODAL.search(b.text):
+            elif not m and not covered and STRONG_MODAL.search(b.text) and not _non_normative(b.section):
                 uncovered.append({"section": b.section, "lines": f"{b.line_start}-{b.line_end}", "text": _clean(b.text)[:300]})
         return {"extracted_count": len(extracted), "missing_explicit_ids": missing, "uncovered_obligations": uncovered}
 

@@ -12,7 +12,7 @@ import copy
 from dataclasses import asdict, dataclass, field
 
 from hve_assurance.ai.offline import classify_kind
-from hve_assurance.assurance.units import human_size, parse_size_text, types_in_text
+from hve_assurance.assurance.units import human_duration, human_size, parse_duration_text, parse_size_text, types_in_text
 from hve_assurance.hashing import hash_requirement_version
 from hve_assurance.ingest.cr_parser import ParsedChangeRequest
 from hve_assurance.models import AcceptanceCriterion, Classification, RequirementVersion, ReviewStatus, SourcePointer
@@ -74,7 +74,15 @@ def constraint_changes(old: str, new: str) -> list[ConstraintChange]:
     if to != tn:
         out.append(ConstraintChange("file-types", ", ".join(t.upper() for t in to) or "none",
                                     ", ".join(t.upper() for t in tn) or "none", to, tn))
+    do, dn = _durations(old), _durations(new)
+    if do != dn:
+        out.append(ConstraintChange("duration", ", ".join(human_duration(s) for s in do) or "none",
+                                    ", ".join(human_duration(s) for s in dn) or "none", do, dn))
     return out
+
+
+def _durations(text: str) -> list[int]:
+    return sorted({d.seconds for d in parse_duration_text(text) if not d.business})
 
 
 def apply_change_request(current: RequirementVersion, cr: ParsedChangeRequest) -> tuple[RequirementVersion, ChangeDiff]:

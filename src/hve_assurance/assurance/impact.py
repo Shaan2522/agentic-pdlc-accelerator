@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass, field
 
 from hve_assurance.ai.schemas import LinkText
 from hve_assurance.assurance.contradictions import Constraint
+from hve_assurance.assurance.units import duration_text_patterns
 from hve_assurance.assurance.versioning import ChangeDiff
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.store import GraphStore
@@ -229,6 +230,8 @@ def analyse_impact(store: GraphStore, diff: ChangeDiff, constraints: list[Constr
     old_sizes = next((cc.old_values for cc in diff.constraint_changes if cc.kind == "max-size"), [])
     new_sizes = next((cc.new_values for cc in diff.constraint_changes if cc.kind == "max-size"), [])
     new_types = next((frozenset(cc.new_values) for cc in diff.constraint_changes if cc.kind == "file-types"), None)
+    old_durations = next((sorted(set(cc.old_values) - set(cc.new_values))
+                          for cc in diff.constraint_changes if cc.kind == "duration"), [])
     for con in constraints or []:
         key = m.code_key(con.artifact)
         if con.kind == "max-size" and old_sizes:
@@ -241,12 +244,23 @@ def analyse_impact(store: GraphStore, diff: ChangeDiff, constraints: list[Constr
         if con.kind == "file-types" and new_types is not None and con.types != new_types:
             c.add(key, "possible", 0.8, f"Allowed file types differ from v{diff.to_version}: {con.raw}.", f"rule: {con.location}")
 
+        if con.kind == "duration" and old_durations and con.seconds in old_durations:
+            c.add(key, "possible", 0.75, f"Declares the old duration: {con.raw}.", f"rule: {con.location}")
+
     pats = _old_size_patterns(old_sizes)
     if pats:
         for t in store.nodes("TestCase"):
             hits = [lit for lit in (t.get("literals") or []) if any(p.search(lit) for p in pats)]
             if hits:
                 c.add(t["key"], "possible", 0.7, f"Hard-codes the old limit: {', '.join(hits)}.", "rule: test literal")
+    # a test whose name or literals state the old duration ("seven_days", "7 days", timedelta(days=7))
+    dpats = [re.compile(p) for s in old_durations for p in duration_text_patterns(s)]
+    if dpats:
+        for t in store.nodes("TestCase"):
+            texts = [t.get("name", "").replace("_", " ")] + list(t.get("literals") or [])
+            hits = [x for x in texts if any(p.search(x) for p in dpats)]
+            if hits:
+                c.add(t["key"], "possible", 0.65, f"States the old duration: {hits[0]}.", "rule: test name or literal")
 
     # ---------------------------------------------------------------- finish
     items = sorted(c.items.values(), key=lambda i: (ORDER[i.category], -i.confidence, i.title))

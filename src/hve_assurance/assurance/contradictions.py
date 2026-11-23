@@ -1,4 +1,9 @@
-"""Deterministic cross-artifact consistency checks (spec Feature 11, PoC scope: file size and file type).
+"""Deterministic cross-artifact consistency checks (spec Feature 11: file size, file type and durations).
+
+Durations ("7 days", "one week", ``HOLD_DAYS = 10``, ``PT168H``) are compared in seconds. Durations are
+everywhere, so an artifact value is compared only with the ONE requirement it is about: the one whose
+statement shares the most context words with the constant/key name (at least 1) or the free text around
+it (at least 2). Ties are skipped, never guessed. Business/working days are never equated with calendar days.
 
 Constraints are extracted from:
 * requirement statements (current versions);
@@ -26,8 +31,13 @@ from pathlib import Path
 import yaml
 
 from hve_assurance.assurance.units import (
+    NUMBER_WORDS,
+    duration_from_constant,
     eval_size_expr,
+    human_duration,
     human_size,
+    name_tokens,
+    parse_duration_text,
     parse_size_text,
     types_in_text,
 )
@@ -42,18 +52,44 @@ ACCEPT_ATTR = re.compile(r"""accept\s*=\s*["']([^"']+)["']""", re.I)
 STRUCTURED_EXT = {".yaml", ".yml", ".json"}
 MARKUP_EXT = {".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte"}
 
-SIZE, TYPES = "max-size", "file-types"
+SIZE, TYPES, DURATION = "max-size", "file-types", "duration"
+
+# Words that never identify what a duration is about (units, numbers, filler).
+_CONTEXT_STOP = frozenset("""a an the of to for in on at by or and is are be been must shall should will may can
+not no any each every than then more less after before within from with without per its it this that which who
+when where until day days week weeks hour hours minute minutes second seconds year years calendar max min
+maximum minimum limit value x description system user""".split())
+
+
+def _stem(word: str) -> str:
+    w = word.lower()
+    for suffix in ("iest", "ier", "ies", "ing", "ed", "es", "ly", "s", "y"):
+        if len(w) > len(suffix) + 2 and w.endswith(suffix):
+            return w[: -len(suffix)]
+    return w
+
+
+def context_tokens(*texts: str) -> frozenset[str]:
+    """Content-word stems that say what a value is about (``EARLY_REFILL_WINDOW_DAYS`` -> early/refill/window)."""
+    words = []
+    for t in texts:
+        words += name_tokens(t)
+    return frozenset(_stem(w) for w in words if len(w) > 2 and not w.isdigit() and w not in _CONTEXT_STOP
+                     and w not in NUMBER_WORDS)
 
 
 @dataclass(frozen=True)
 class Constraint:
-    kind: str                         # max-size | file-types
+    kind: str                         # max-size | file-types | duration
     artifact: str                     # repo-relative path
     location: str                     # constant name / JSON path / attribute
     raw: str                          # original text as found
     size: int | None = None           # bytes, for exact code values
     size_text: tuple[int, int] | None = None   # (binary, decimal) for text values
     types: frozenset[str] = field(default_factory=frozenset)
+    seconds: int | None = None        # durations
+    context: frozenset[str] = field(default_factory=frozenset)   # what a duration is about
+    named: bool = False               # context comes from a constant/key name (precise) rather than free text
 
 
 # ------------------------------------------------------------------------- extraction
@@ -69,6 +105,31 @@ def _walk(node, path: str = "$"):
             yield from _walk(v, f"{path}[{i}]")
 
 
+def _path_words(path: str) -> str:
+    """The last few segments of a JSON path, as words (``$.paths./refills.post.description`` -> refills post)."""
+    return " ".join(path.replace("$", "").replace("/", ".").split(".")[-3:])
+
+
+def _structured_durations(rel: str, path: str, node: dict) -> list[Constraint]:
+    out = []
+    for key, value in node.items():
+        if not isinstance(key, str):
+            continue
+        where = f"{path}.{key}"
+        if isinstance(value, (int, str)) and not isinstance(value, bool):
+            sec = duration_from_constant(key, str(value))
+            if sec:
+                out.append(Constraint(DURATION, rel, where, f"{key}: {value}", seconds=sec,
+                                      context=context_tokens(key), named=True))
+                continue
+        if isinstance(value, str) and key in ("description", "summary", "title"):
+            for d in parse_duration_text(value):
+                if not d.business:
+                    out.append(Constraint(DURATION, rel, where, value, seconds=d.seconds,
+                                          context=context_tokens(_path_words(path), value)))
+    return out
+
+
 def _structured_constraints(rel: str, text: str) -> list[Constraint]:
     try:
         doc = json.loads(text) if rel.endswith(".json") else yaml.safe_load(text)
@@ -76,6 +137,7 @@ def _structured_constraints(rel: str, text: str) -> list[Constraint]:
         return []
     out: list[Constraint] = []
     for path, node in _walk(doc):
+        out += _structured_durations(rel, path, node)
         is_file_field = node.get("format") == "binary" or "x-max-size" in node
         if is_file_field:
             for key in ("x-max-size", "maxLength"):
@@ -105,6 +167,10 @@ def extract_constraints(repo: Path | None, scan: RepoScan) -> list[Constraint]:
                 types = types_in_text(value)
                 if types:
                     out.append(Constraint(TYPES, code.path, name, f"{name} = {value}", types=types))
+            sec = duration_from_constant(name, value)
+            if sec:
+                out.append(Constraint(DURATION, code.path, name, f"{name} = {value}", seconds=sec,
+                                      context=context_tokens(name), named=True))
         if repo is None:
             continue
         ext = Path(code.path).suffix.lower()
@@ -129,7 +195,42 @@ def requirement_constraints(rv: RequirementVersion) -> list[Constraint]:
     types = types_in_text(rv.statement)
     if types:
         out.append(Constraint(TYPES, where, "statement", rv.statement, types=types))
+    ctx = context_tokens(rv.statement)
+    out += [Constraint(DURATION, where, "statement", d.raw, seconds=d.seconds, context=ctx)
+            for d in parse_duration_text(rv.statement) if not d.business]
     return out
+
+
+def _duration_findings(req_cons: dict, constraints: list[Constraint]) -> list[Finding]:
+    """A duration in code or a contract is compared with the ONE requirement it is about: the requirement
+    whose statement shares the most context words with it (at least 1 for a named constant or key, 2 for
+    free text). Ties are skipped rather than guessed. Equal under any of that requirement's durations = fine."""
+    reqs = {rid: (rv, [c for c in cons if c.kind == DURATION]) for rid, (rv, cons) in req_cons.items()}
+    reqs = {rid: v for rid, v in reqs.items() if v[1]}
+    findings: dict[str, Finding] = {}
+    for art in (c for c in constraints if c.kind == DURATION):
+        scored = sorted(((len(art.context & cons[0].context), rid) for rid, (_, cons) in reqs.items()), reverse=True)
+        if not scored or scored[0][0] < (1 if art.named else 2):
+            continue
+        if len(scored) > 1 and scored[1][0] == scored[0][0]:
+            continue                                     # about two requirements equally: do not guess
+        rid = scored[0][1]
+        rv, cons = reqs[rid]
+        if art.seconds in {c.seconds for c in cons}:
+            continue
+        stated = ", ".join(dict.fromkeys(c.raw for c in cons))
+        fid = finding_id("CONFLICT", "contradiction", rid, rv.version, art.artifact, DURATION)
+        if fid in findings:
+            findings[fid].evidence = f"{findings[fid].evidence} || {_loc(art.location)}: {art.raw}"
+            continue
+        shared = ", ".join(sorted(art.context & cons[0].context))
+        findings[fid] = Finding(
+            finding_id=fid, kind="contradiction", severity=Severity.HIGH, confidence=0.9,
+            message=(f"{rid} v{rv.version} states {stated}, but {art.artifact} ({_loc(art.location)}) is "
+                     f"{human_duration(art.seconds)}."),
+            artifact_ids=[rid, art.artifact],
+            evidence=f"requirement: '{stated}' | {art.artifact}: {art.raw} | matched on: {shared}")
+    return list(findings.values())
 
 
 # ------------------------------------------------------------------------- comparison
@@ -175,7 +276,7 @@ def check_consistency(requirements: list[RequirementVersion], constraints: list[
     req_cons = {rv.id: (rv, requirement_constraints(rv)) for rv in requirements}
     by_kind: dict[str, list[str]] = {}
     for rid, (_, cons) in req_cons.items():
-        for kind in {c.kind for c in cons}:
+        for kind in {c.kind for c in cons} - {DURATION}:
             by_kind.setdefault(kind, []).append(rid)
 
     findings: dict[str, Finding] = {}
@@ -219,4 +320,4 @@ def check_consistency(requirements: list[RequirementVersion], constraints: list[
                         finding_id=fid, kind=fkind, message=message,
                         severity=Severity.HIGH if fkind == "contradiction" else Severity.LOW,
                         artifact_ids=[rid, art.artifact], evidence=evidence, confidence=1.0)
-    return list(findings.values())
+    return list(findings.values()) + _duration_findings(req_cons, constraints)

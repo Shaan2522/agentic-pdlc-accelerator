@@ -69,6 +69,20 @@ LINK_MIN_SHARED = 2
 RULE_CONFIDENCE_CAP = 0.9   # lexical overlap is never certain evidence
 
 
+NON_NORMATIVE = re.compile(
+    r"^(purpose|background|introduction|overview|context|executive summary|summary|scope|out of scope|glossary|"
+    r"definitions|terms|abbreviations|assumptions|dependencies|references|document (history|control)|"
+    r"revision history|change log|approvals?)\b", re.I)
+
+
+def _non_normative(section: str | None) -> bool:
+    """Sections whose prose is context, not obligations (the extraction prompt gives LLMs the same rule)."""
+    if not section:
+        return False
+    title = re.sub(r"^[\d.\s]+", "", section.split(" > ")[-1]).strip()
+    return bool(NON_NORMATIVE.match(title))
+
+
 def tokens(text: str) -> set[str]:
     words = re.findall(r"[a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower().replace("_", " "))
     out = set()
@@ -197,6 +211,8 @@ class OfflineProvider:
                 current = self._requirement(ident, body, block, confidence=0.95)
                 found.append(current)
                 continue
+            if _non_normative(block.section):
+                continue                       # purpose, background, scope, glossary, assumptions: context only
             for sentence in SENTENCE_SPLIT.split(body):
                 if STRONG_MODAL.search(sentence):
                     current = self._requirement(None, sentence.strip(), block, confidence=0.8)

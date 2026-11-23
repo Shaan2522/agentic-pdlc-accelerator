@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from hve_assurance.agents.repo_tools import Citation, FileArgs, RepoFiles, SearchArgs
 from hve_assurance.agents.runtime import Agent, NoArgs, Policy, Tool
 from hve_assurance.assurance.impact import ORDER, ImpactItem, ImpactReport
+from hve_assurance.assurance.units import duration_text_patterns
 from hve_assurance.assurance.versioning import ChangeDiff
 from hve_assurance.graph import mapping as m
 from hve_assurance.graph.store import GraphStore
@@ -221,6 +222,10 @@ def old_value_patterns(diff: ChangeDiff) -> list[str]:
             if set(cc.new_values) - set(old):          # the old set was exclusive and has grown
                 alt = "|".join(re.escape(t) for t in old)
                 pats.append(rf"\bonly\b[^.\n]{{0,40}}\b({alt})\b|\b({alt})\b[^.\n]{{0,40}}\bonly\b")
+        elif cc.kind == "duration":
+            for s in cc.old_values:
+                if s not in cc.new_values:            # "7 days", "seven days", "one week", "168 hours", P7D ...
+                    pats += duration_text_patterns(s)
     return list(dict.fromkeys(pats))
 
 

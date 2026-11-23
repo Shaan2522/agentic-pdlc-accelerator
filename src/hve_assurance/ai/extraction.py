@@ -12,6 +12,7 @@ Takes untrusted provider candidates and turns them into canonical ``RequirementV
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from hve_assurance.ai.llm import LLMProvider
@@ -50,6 +51,24 @@ class ExtractionResult:
 def _id_near(lines: list[str], ident: str, line_start: int, line_end: int, before: int = 2) -> bool:
     lo = max(0, line_start - 1 - before)
     return any(ident in lines[k] for k in range(lo, min(line_end, len(lines))))
+
+
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
+
+
+def _in_criteria_block(lines: list[str], rv, span: tuple[int, int]) -> bool:
+    """A source criterion without an explicit ID must be a list item AFTER its requirement's statement and
+    before the next heading (the requirement's own criteria list), never the statement or another passage."""
+    ptr = rv.source_pointer
+    if not ptr or not ptr.line_end:
+        return False
+    start, end = span
+    if start <= ptr.line_end:
+        return False
+    if any(HEADING.match(lines[k]) for k in range(ptr.line_end, min(start - 1, len(lines)))):
+        return False
+    return bool(LIST_ITEM.match(lines[start - 1])) if 0 < start <= len(lines) else False
 
 
 def _warn(kind: str, artifact: str, message: str, severity: Severity = Severity.MEDIUM,
@@ -108,9 +127,17 @@ class _Builder:
     # -------------------------------------------------------------- criteria
     def criterion(self, rv: RequirementVersion, cand: CandidateCriterion) -> AcceptanceCriterion:
         span = None
+        warnings: list[str] = []
         if cand.origin == "source":
             span = find_quote(self.doc.text, cand.source_quote or cand.text)
-        warnings: list[str] = []
+            explicit = bool(span and cand.criterion_id and EXPLICIT_AC_ID.fullmatch(cand.criterion_id)
+                            and _id_near(self.lines, cand.criterion_id, *span, before=0))
+            if span and not explicit and not _in_criteria_block(self.lines, rv, span):
+                # The text exists in the document, but not as a criterion of this requirement (e.g. the
+                # statement itself or a sentence elsewhere): it is not a source criterion.
+                warnings.append(f"Quoted text at lines {span[0]}-{span[1]} is not a criterion of {rv.id} in the "
+                                "source; relabelled generated / ai-proposed.")
+                span = None
         if span:
             cid = None
             if cand.criterion_id:
@@ -127,7 +154,7 @@ class _Builder:
                                              line_start=span[0], line_end=span[1], quote=cand.source_quote or cand.text),
                 warnings=warnings)
         else:
-            if cand.origin == "source":
+            if cand.origin == "source" and not warnings:
                 warnings.append("Criterion text not found in source; relabelled generated / ai-proposed.")
             ac = AcceptanceCriterion(
                 id=generated_ac_id(rv.id, normalize(cand.text)), project_id=self.project_id,

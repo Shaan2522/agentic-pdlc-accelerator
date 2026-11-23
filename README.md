@@ -187,6 +187,38 @@ First runs (2026-11-23; Azure `gpt-4.1`, cache off, 14 LLM calls):
 
 These are first-run results. Any fix made after seeing them is reported separately as "after fixes" and no longer counts as held-out evidence.
 
+### After fixes (step 16; not held-out evidence)
+
+Step 16 fixed the gaps above with general rules. Each rule is tested on synthetic examples (`tests/test_generalisation_fixes.py`). The held-out answers were not consulted when designing the fixes.
+
+| Gap | General fix |
+|---|---|
+| Durations were not checked | Consistency checks compare **durations** in seconds: "7 days", "seven days", "one week", `HOLD_DAYS = 10`, `timedelta(days=7)`, `PT168H`. A value is compared only with the one requirement it is about, the one sharing the most context words with its name or text. Ties are skipped, and business days are never equated with calendar days. |
+| Impact search missed changed durations | Change requests report **duration changes**. Impact rules flag files and tests that state the old duration, and the offline impact agent searches for every common spelling of it. |
+| Azure's 3 extra "source" criteria | A criterion without an ID counts as from source only if it is a **list item under its own requirement**. Quoting the requirement statement, or any other passage, makes it AI-proposed. The first Azure run had extracted 3 such criteria, and they inflated the untested count. |
+| Missing-threshold check too narrow | A **vague claim with no measurable target** now gets `missing-threshold`. Durations written in words count as a target. |
+| Offline extraction took a background sentence | Offline extraction and the requirements analyst's completeness check skip obligation-like sentences in **context sections**: purpose, background, scope, glossary and assumptions. An explicit requirement ID is always kept. |
+
+After-fixes runs (2026-11-23, cache off). They are recorded in `eval/holdout/rx_refill_holdout/after-step16-<provider>.json`:
+
+| Metric | Offline first run → after | Azure first run → after | Target |
+|---|---|---|---|
+| Requirement extraction precision | 91.7% → **100%** | 100% → 100% | — |
+| **Missing-test detection** recall / precision | 100% / 50% → 100% / 50% | 100% / 40% → 100% / **100%** | ≥ 90% |
+| Contradiction detection recall | 0% → **100%** (2 of 2) | 0% → **100%** (2 of 2) | — |
+| **Impact recall** | 76.5% → **94.1%** | 82.3% → **94.1%** | ≥ 80% |
+| **Impact precision** | 81.2% → 84.2% | 82.3% → 84.2% | ≥ 75% |
+| Quality-rule recall | 66.7% → **100%** | 66.7% → **100%** | — |
+| All targets met | no → **yes** | yes → yes | |
+
+The development dataset is unchanged on every metric for offline and Azure, and all targets are still met.
+
+**Still open.**
+- **Controlled-medication test.** Neither provider flags the test that the new 2-day rule for controlled medications breaks. Seeing it needs an understanding of what the test does, not a search for a value.
+- **Over-flagged code files.** Both providers list `models.py`, `api.py` and `audit.py` as possibly affected, and the ground truth names two of them as unaffected. These are low-confidence items that a person dismisses.
+- **Offline linking.** Two tests that name no criterion and share few words with it stay unlinked. Their criteria are reported as untested, and the tests as orphans. Azure links them correctly.
+- **The held-out claim is used up.** These scores come after fixing what this dataset revealed. A new blind dataset is needed to measure generalisation again.
+
 ## Architecture
 
 ```
@@ -283,7 +315,7 @@ Two human rules support it. A stale link clears only when its evidence changes, 
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest          # 252 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
+.venv/Scripts/python -m pytest          # 263 tests (PostgreSQL, Neo4j and live-Groq tests skip when unavailable)
 ```
 
 Some tests need external services and are skipped when those aren't available:
@@ -299,7 +331,7 @@ Some tests need external services and are skipped when those aren't available:
 ## Limitations and future work
 
 - **One project, one change scenario.** Jira, Azure DevOps and Confluence connectors, multiple repositories, and portfolio reporting are future work.
-- **Small evaluation datasets.** There is one development dataset and one blind-authored held-out dataset, with one change request each. The held-out run exposed real gaps: contradictions are limited to file sizes and types, and offline impact search covers only those too. A timed manual baseline is still needed before any time-saving claim.
+- **Small evaluation datasets.** There is one development dataset and one blind-authored held-out dataset, with one change request each. The held-out run exposed gaps that step 16 fixed with general rules. The remaining open items are listed under "After fixes". Measuring generalisation again needs a new blind dataset, and any time-saving claim still needs a timed manual baseline.
 - **Consistency checks** cover file size and file type deterministically. General contradictions (ADR vs. plan, performance thresholds) are a stretch goal.
 - **No authentication.** The reviewer name is self-declared, and every action is still audited. SSO and role-based approval (spec §14 multi-role) are future work.
 - **Assertion-level verification** of whether a test really checks its criterion relies on declared IDs, rules and the LLM. Mutation testing would be stronger.
