@@ -156,7 +156,8 @@ def llm_check(provider: str = typer.Option("azure", help="groq or azure")) -> No
         nonlocal ok
         t = time.perf_counter()
         try:
-            typer.echo(f"{label}: ok ({time.perf_counter() - t:.1f}s) {fn()}")
+            result = fn()
+            typer.echo(f"{label}: ok ({time.perf_counter() - t:.1f}s) {result}")
         except Exception as exc:  # report and continue
             ok = False
             typer.echo(f"{label}: FAILED {type(exc).__name__}: {str(exc)[:300]}")
