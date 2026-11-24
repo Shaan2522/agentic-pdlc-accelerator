@@ -1,0 +1,31 @@
+#cloud-config
+# First-boot bootstrap only (Azure does not allow changing customData later).
+# The stack's files are installed and updated by scripts/deploy_azure.py through VM run-command.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - jq
+  - curl
+  - ca-certificates
+
+# data disk (LUN 0) -> /data : PostgreSQL, Neo4j and Caddy state
+disk_setup:
+  /dev/disk/azure/scsi1/lun0:
+    table_type: gpt
+    layout: true
+    overwrite: false
+fs_setup:
+  - device: /dev/disk/azure/scsi1/lun0
+    partition: 1
+    filesystem: ext4
+    label: hvedata
+    overwrite: false
+mounts:
+  - ["LABEL=hvedata", "/data", "ext4", "defaults,nofail,x-systemd.device-timeout=30s", "0", "2"]
+
+runcmd:
+  - [bash, -c, "curl -sL https://aka.ms/InstallAzureCLIDeb | bash"]
+  - [systemctl, enable, --now, docker]
+  - [mkdir, -p, /opt/hve, /data/postgres, /data/neo4j, /data/caddy]
+  - [touch, /var/lib/hve-bootstrap-done]

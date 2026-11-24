@@ -65,6 +65,16 @@ DATABASE_URL=postgresql+psycopg://hve:change-me@localhost:5433/hve_assurance HVE
 docker compose --env-file .env.docker up -d --build    # app on http://localhost:8080 (PostgreSQL + Neo4j)
 ```
 
+### Deploy to Azure
+
+The same stack runs on one Azure VM: Caddy for HTTPS, oauth2-proxy for Microsoft Entra ID login, then the app, PostgreSQL and Neo4j. Secrets are kept in Key Vault, data lives on a persistent data disk, and only ports 80 and 443 are open. The VM shuts itself down at 22:00 IST every night. Details, costs and the sandbox constraints are in [infra/README.md](infra/README.md).
+
+```bash
+az login
+python scripts/deploy_azure.py --validate-only   # preflight, creates nothing
+python scripts/deploy_azure.py                   # deploy or update (builds and pushes the image with local Docker)
+```
+
 ### Configuration (`.env`, see `.env.example`)
 
 | Variable | Purpose |

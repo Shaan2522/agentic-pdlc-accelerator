@@ -1,0 +1,2 @@
+# 22:00 IST (16:30 UTC) every day: deallocate the VM. Start it again with `az vm start` or the portal.
+30 16 * * * root /opt/hve/deallocate.sh

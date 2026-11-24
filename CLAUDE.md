@@ -3,7 +3,7 @@
 HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It connects source-backed requirements to HVE RPI tasks, code, tests, and approvals, and analyses the impact of requirement changes. It does **not** implement production code: HVE Core does that.
 
 - Spec: [docs/spec.md](docs/spec.md). Code comments cite its § / Feature numbers.
-- Plan: build steps 1–10, vertical slice first (mirrored in the README); steps 11–17 were added later (agents, HVE orchestrator, held-out evaluation). Full overview: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
+- Plan: build steps 1–10, vertical slice first (mirrored in the README); steps 11–18 were added later (agents, HVE orchestrator, held-out evaluation, Azure deployment). Full overview: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 - HVE artifact formats: [docs/hve-format.md](docs/hve-format.md).
 
 ## Architecture
@@ -130,6 +130,16 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 - **Full stack:** `docker compose --env-file <clean env> up -d --build` serves the app on :8080, with PostgreSQL on :5433 and Neo4j on :7687.
   - PostgreSQL API tests: `TEST_DATABASE_URL=postgresql+psycopg://hve:change-me@localhost:5433/hve_assurance_test`.
 - **`HVE_ROOT`** sets the project root for non-editable installs. The Docker image sets it to `/app`.
+
+## Azure deployment (step 18; [infra/README.md](infra/README.md))
+- **Stack.** One VM (`Standard_B2as_v2`) runs the compose stack from `infra/vm/`: Caddy (HTTPS) → oauth2-proxy (Entra login) → app, PostgreSQL and Neo4j. Defined in `infra/main.bicep`.
+- **Deploy or update:** `python scripts/deploy_azure.py` (`--validate-only`, `--skip-image`). It deploys into the **existing** sandbox resource group. The account cannot create resource groups, and the policy blocks Container Apps, Azure Database for PostgreSQL and DevTestLab auto-shutdown.
+- **Secrets.** They live only in Key Vault. The VM reads them with its managed identity into `/run/hve/secrets.env` (tmpfs). Never write secrets to `hve.env`, cloud-init, Bicep outputs, run-command scripts or console output.
+  - PostgreSQL and Neo4j passwords must stay stable once the data disk is initialised. The deploy script reuses them from Key Vault.
+- **Networking.** The NSG allows only 80 and 443. Administer the VM with `az vm run-command`; never open port 22.
+- **Nightly shutdown.** The VM deallocates itself at 22:00 IST via cron and its managed identity (Virtual Machine Contributor on itself only).
+- **First-boot setup.** `customData` (`infra/cloud-init.yaml`) cannot change on an existing VM. Put stack changes in `infra/vm/`, which the deploy script installs on every run.
+- **Run-command uses `/bin/sh`.** `run_on_vm` therefore re-executes the script under bash.
 
 ## Workflow rules
 - **Run pytest before every commit.** Commit only when it is green.

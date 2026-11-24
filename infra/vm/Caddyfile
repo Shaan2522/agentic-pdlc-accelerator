@@ -1,0 +1,5 @@
+# HTTPS with an automatic Let's Encrypt certificate (needs port 80 open for the ACME challenge).
+{$HVE_FQDN} {
+	encode gzip
+	reverse_proxy oauth2-proxy:4180
+}
