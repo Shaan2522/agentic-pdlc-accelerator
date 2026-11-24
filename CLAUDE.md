@@ -3,7 +3,7 @@
 HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It connects source-backed requirements to HVE RPI tasks, code, tests, and approvals, and analyses the impact of requirement changes. It does **not** implement production code: HVE Core does that.
 
 - Spec: [docs/spec.md](docs/spec.md). Code comments cite its § / Feature numbers.
-- Plan: build steps 1–10, vertical slice first. The approved plan is mirrored in the README once step 10 is done.
+- Plan: build steps 1–10, vertical slice first (mirrored in the README); steps 11–17 were added later (agents, HVE orchestrator, held-out evaluation). Full overview: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 - HVE artifact formats: [docs/hve-format.md](docs/hve-format.md).
 
 ## Architecture

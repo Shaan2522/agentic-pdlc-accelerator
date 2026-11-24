@@ -8,8 +8,8 @@ Starting point: the superseded requirement version (its links carry the existing
 * INDIRECT - two hops through task -> plan step / file (restricted to the plan steps that cite this
              requirement) or test -> imported code.
 * POSSIBLE - reached only through PROPOSED links, or a deterministic rule hit with no graph edge:
-             an artifact that declares the old limit / file types, a test that hard-codes the old
-             limit, or a file the same task touched for other requirements.
+             an artifact that declares the old limit / file types / duration, a test that hard-codes the
+             old limit or names the old duration, or a file the same task touched for other requirements.
 Traversal never exceeds two hops. Items rank by category, then confidence.
 
 An LLM may add explanations to already-selected items; it can never add items here (precision). The separate

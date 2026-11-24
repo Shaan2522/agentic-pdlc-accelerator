@@ -40,7 +40,7 @@ Prerequisites: Python 3.12+ (developed on 3.14), Node 20+ (developed on 24), and
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"     # Linux/macOS: .venv/bin/python
-python scripts/build_sample_repo.py --all            # sample repos (both datasets) with git history + JUnit results
+python scripts/build_sample_repo.py --all            # sample repos (every dataset) with git history + JUnit results
 (cd web && npm ci && npm run build)                  # React app -> web/dist
 
 # run the API, which also serves the web app. SQLite is used when no DATABASE_URL is set.
@@ -111,7 +111,7 @@ Recorded walkthrough: start a fresh instance (`HVE_DATABASE_URL=sqlite:///.works
 ## Evaluation (spec §12)
 
 Metric definitions were fixed before the evaluator was written: [docs/metrics.md](docs/metrics.md).
-Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`), adding `--dataset data/rx_refill_holdout` for the held-out dataset. Results per dataset and provider are written to `eval/results/<dataset>/`. The **Evaluation** page shows both datasets side by side, and can run the offline evaluation.
+Run `python eval/evaluate.py --llm offline` (or `--llm groq` / `--llm azure`), adding `--dataset data/library_holdout2` (current held-out dataset) or `--dataset data/rx_refill_holdout`. Results per dataset and provider are written to `eval/results/<dataset>/`. The **Evaluation** page shows all datasets side by side, and can run the offline evaluation.
 
 Results. Groq (2026-11-20) uses `openai/gpt-oss-120b`, measured on two fresh runs (cache cleared) with identical results. Azure (2026-11-23) uses a `gpt-4.1` deployment (`gpt-4.1-2025-04-14`) on a fresh run (0 cache hits):
 
@@ -365,8 +365,8 @@ Some tests need external services and are skipped when those aren't available:
 ## Limitations and future work
 
 - **One project, one change scenario.** Jira, Azure DevOps and Confluence connectors, multiple repositories, and portfolio reporting are future work.
-- **Small evaluation datasets.** There is one development dataset and one blind-authored held-out dataset, with one change request each. The held-out run exposed gaps that step 16 fixed with general rules. The remaining open items are listed under "After fixes". Measuring generalisation again needs a new blind dataset, and any time-saving claim still needs a timed manual baseline.
-- **Consistency checks** cover file size and file type deterministically. General contradictions (ADR vs. plan, performance thresholds) are a stretch goal.
+- **Small evaluation datasets.** There is one development dataset and two blind-authored held-out datasets, with one change request each. The first held-out run exposed gaps that step 16 fixed with general rules; the second dataset, written after those fixes, is the current held-out evidence (see "Second held-out dataset"). Any time-saving claim still needs a timed manual baseline.
+- **Consistency checks** cover file size, file type and durations deterministically. On the second held-out dataset they found 0 of 5 inconsistencies: counts, money amounts, comparison operators, a unit in the middle of a constant name and an OpenAPI `default:` are not read. General contradictions (ADR vs. plan, performance thresholds) are future work.
 - **No authentication.** The reviewer name is self-declared, and every action is still audited. SSO and role-based approval (spec §14 multi-role) are future work.
 - **Assertion-level verification** of whether a test really checks its criterion relies on declared IDs, rules and the LLM. Mutation testing would be stronger.
 - **HVE Core is simulated.** The orchestrator's handoff and closure check are real; the HVE Core run is a prepared change set. Running real HVE Core agents on the handoff file is the next step.
