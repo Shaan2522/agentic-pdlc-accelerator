@@ -34,6 +34,17 @@ The script is idempotent; re-run it to ship a new version. It does the following
 
 Secrets never appear on a command line or in the output. Bicep receives them through a temporary parameters file, which is deleted afterwards. The VM reads them from Key Vault.
 
+## Demo day (`scripts/azure_demo.py`)
+
+```bash
+python scripts/azure_demo.py start                     # start the VM after the nightly shutdown, wait until healthy
+python scripts/azure_demo.py status                    # power state, health, projects
+python scripts/azure_demo.py new-project DEMO-2        # fresh empty project on the KYC sample (pick it in the Project dropdown)
+python scripts/azure_demo.py simulate DEMO-1 [--leave-out docs/support-macros.md]   # SIMULATED HVE Core run for CR-002 on the VM
+```
+
+The site has no "new project" button, and the simulator has to run inside the app container. This script does both through `az vm run-command`; each call takes 20 to 60 seconds.
+
 ## What gets created (`infra/main.bicep`)
 
 | Resource | Notes |
