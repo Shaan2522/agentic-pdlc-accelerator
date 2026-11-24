@@ -39,6 +39,8 @@ services:
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       OAUTH2_PROXY_COOKIE_SECURE: "true"
       OAUTH2_PROXY_COOKIE_EXPIRE: 8h
+      # default is 30s; ingestion / change requests with an LLM provider take minutes
+      OAUTH2_PROXY_UPSTREAM_TIMEOUT: 900s
     depends_on: [app]
 
   postgres:
