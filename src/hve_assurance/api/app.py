@@ -44,6 +44,7 @@ from hve_assurance.assurance.versioning import ChangeRequestError
 from hve_assurance.db.models import ApprovalRow, ChangePackageRow, ChangeRequestRow, ImpactItemRow, RequirementVersionRow
 from hve_assurance.db.models import AgentProposalRow, AgentRunRow, HandoffRow
 from hve_assurance.api import handoff_service as handoffs
+from hve_assurance.api.jobs import ProjectBusy, ProjectJobs
 from hve_assurance.db.models import AuditLog, FindingRow, Project, QualityAssessmentRow, Run, SourceDocument, TraceLinkRow
 from hve_assurance.db.session import Database, describe, ping
 from hve_assurance.agents.trace_investigator import link_key
@@ -92,6 +93,12 @@ def create_app(database: Database | None = None, auto_migrate: bool = True, seed
                               "AI proposes, deterministic evidence verifies, humans approve.")
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["*"], allow_headers=["*"])
+    app.state.jobs = ProjectJobs()
+
+    @app.exception_handler(ProjectBusy)
+    async def _busy(_request: Request, exc: ProjectBusy):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     _routes(app)
     if WEB_DIST.exists():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
@@ -113,7 +120,12 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-def get_project(project_id: str, session: Session = Depends(get_session)) -> Project:
+# scope="function": commit BEFORE the response is sent. With the default ("request") the commit ran after the
+# response, so a request sent right after a write (the UI refetching after a mutation) could miss that write.
+SessionDep = Depends(get_session, scope="function")
+
+
+def get_project(project_id: str, session: Session = SessionDep) -> Project:
     project = session.get(Project, project_id)
     if project is None:
         raise HTTPException(404, f"Project {project_id} not found")
@@ -181,13 +193,13 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- projects / runs
     @app.get("/api/projects", response_model=list[s.ProjectOut], tags=["projects"])
-    def list_projects(session: Session = Depends(get_session)):
+    def list_projects(session: Session = SessionDep):
         return [s.ProjectOut(id=p.id, name=p.name, dataset_path=p.dataset_path, repo_path=p.repo_path,
                              last_run=_run_out(repo_db.latest_run(session, p.id)))
                 for p in session.scalars(select(Project).order_by(Project.id))]
 
     @app.post("/api/projects", response_model=s.ProjectOut, status_code=201, tags=["projects"])
-    def create_project(body: s.ProjectCreate, session: Session = Depends(get_session)):
+    def create_project(body: s.ProjectCreate, session: Session = SessionDep):
         if session.get(Project, body.id):
             raise HTTPException(409, f"Project {body.id} already exists")
         try:
@@ -200,10 +212,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.post("/api/projects/{project_id}/runs", response_model=s.RunOut, status_code=201, tags=["projects"])
     def ingest(request: Request, body: s.IngestRequest | None = None, project: Project = Depends(get_project),
-               session: Session = Depends(get_session)):
+               session: Session = SessionDep):
         try:
-            run = run_ingestion(session, project, body.provider if body else None)
-            session.flush()
+            with request.app.state.jobs.guard(project.id, "ingestion"):
+                run = run_ingestion(session, project, body.provider if body else None)
+                session.commit()
             request.app.state.graph.sync(session, project.id)
         except (PathNotAllowed, FileNotFoundError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -212,19 +225,19 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return _run_out(run)
 
     @app.get("/api/projects/{project_id}/runs", response_model=list[s.RunOut], tags=["projects"])
-    def list_runs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_runs(project: Project = Depends(get_project), session: Session = SessionDep):
         runs = session.scalars(select(Run).where(Run.project_id == project.id).order_by(Run.id.desc()))
         return [_run_out(r) for r in runs]
 
     # ---- agents
     @app.get("/api/projects/{project_id}/agent-runs", response_model=list[s.AgentRunOut], tags=["agents"])
-    def list_agent_runs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_agent_runs(project: Project = Depends(get_project), session: Session = SessionDep):
         rows = session.scalars(select(AgentRunRow).where(AgentRunRow.project_id == project.id)
                                .order_by(AgentRunRow.started_at.desc()))
         return [_agent_out(r) for r in rows]
 
     @app.get("/api/projects/{project_id}/agent-runs/{agent_run_id}", response_model=s.AgentRunDetail, tags=["agents"])
-    def get_agent_run(agent_run_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def get_agent_run(agent_run_id: str, project: Project = Depends(get_project), session: Session = SessionDep):
         row = session.get(AgentRunRow, agent_run_id)
         if row is None or row.project_id != project.id:
             raise HTTPException(404, "agent run not found")
@@ -233,7 +246,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- dashboard
     @app.get("/api/projects/{project_id}/dashboard", response_model=s.Dashboard, tags=["assurance"])
-    def dashboard(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def dashboard(project: Project = Depends(get_project), session: Session = SessionDep):
         proj = _require_ingested(session, project)
         store = proj.store
         reqs = [n for n in m.current_requirements(store) if n.get("review_status") != "rejected"]
@@ -305,13 +318,13 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.get("/api/projects/{project_id}/requirements", response_model=list[s.RequirementListItem],
              tags=["assurance"])
-    def list_requirements(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_requirements(project: Project = Depends(get_project), session: Session = SessionDep):
         return _list_items(session, project, _require_ingested(session, project))
 
     @app.get("/api/projects/{project_id}/requirements/{requirement_id}", response_model=s.RequirementDetail,
              tags=["assurance"])
     def requirement_detail(requirement_id: str, context: int = Query(3, ge=0, le=20),
-                           project: Project = Depends(get_project), session: Session = Depends(get_session)):
+                           project: Project = Depends(get_project), session: Session = SessionDep):
         proj = _require_ingested(session, project)
         store = proj.store
         item = next((i for i in _list_items(session, project, proj) if i.requirement_id == requirement_id), None)
@@ -398,11 +411,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- RTM
     @app.get("/api/projects/{project_id}/rtm", response_model=list[s.RTMRowOut], tags=["assurance"])
-    def rtm_json(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def rtm_json(project: Project = Depends(get_project), session: Session = SessionDep):
         return [s.RTMRowOut(**asdict(r)) for r in _require_ingested(session, project).rows]
 
     @app.get("/api/projects/{project_id}/rtm.csv", tags=["assurance"], response_class=StreamingResponse)
-    def rtm_csv(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def rtm_csv(project: Project = Depends(get_project), session: Session = SessionDep):
         rows = _require_ingested(session, project).rows
         buf = io.StringIO()
         w = csv.DictWriter(buf, fieldnames=list(s.RTMRowOut.model_fields))
@@ -416,7 +429,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.get("/api/projects/{project_id}/graph", response_model=s.GraphOut, tags=["assurance"])
     def graph(request: Request, focus: str | None = None, hops: int = Query(2, ge=1, le=3),
               include_rejected: bool = False, project: Project = Depends(get_project),
-              session: Session = Depends(get_session)):
+              session: Session = SessionDep):
         _require_ingested(session, project)
         store = request.app.state.graph.reader(project.id) or build_projection(session, project.id).store
         statuses = None if include_rejected else ["proposed", "confirmed", "verified", "stale"]
@@ -470,7 +483,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.get("/api/projects/{project_id}/links", response_model=list[s.LinkOut], tags=["review"])
     def list_links(status: str | None = None, rel_type: str | None = None, reviewable: bool = False,
-                   project: Project = Depends(get_project), session: Session = Depends(get_session)):
+                   project: Project = Depends(get_project), session: Session = SessionDep):
         store = _require_ingested(session, project).store
         q = select(TraceLinkRow).where(TraceLinkRow.project_id == project.id, TraceLinkRow.active.is_(True))
         if status:
@@ -484,7 +497,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.patch("/api/projects/{project_id}/links/{link_id}", response_model=s.LinkOut, tags=["review"])
     def decide_link(link_id: int, body: s.LinkDecision, request: Request, project: Project = Depends(get_project),
-                    session: Session = Depends(get_session)):
+                    session: Session = SessionDep):
         row = session.get(TraceLinkRow, link_id)
         if row is None or row.project_id != project.id:
             raise HTTPException(404, f"Link {link_id} not found")
@@ -540,7 +553,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.get("/api/projects/{project_id}/agent-proposals", response_model=list[s.AgentProposalOut], tags=["agents"])
     def list_proposals(kind: str | None = None, include_inactive: bool = False,
-                       project: Project = Depends(get_project), session: Session = Depends(get_session)):
+                       project: Project = Depends(get_project), session: Session = SessionDep):
         q = select(AgentProposalRow).where(AgentProposalRow.project_id == project.id)
         if kind:
             q = q.where(AgentProposalRow.kind == kind)
@@ -552,7 +565,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.patch("/api/projects/{project_id}/agent-proposals/{proposal_id}", response_model=s.AgentProposalOut,
                tags=["agents"])
     def decide_proposal(proposal_id: int, body: s.ProposalDecision, project: Project = Depends(get_project),
-                        session: Session = Depends(get_session)):
+                        session: Session = SessionDep):
         row = _get_proposal(session, project, proposal_id)
         if row.kind == "link-assessment":
             raise HTTPException(409, "A link assessment is advisory: confirm or reject the link itself in Link review.")
@@ -568,7 +581,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.get("/api/projects/{project_id}/agent-proposals/{proposal_id}/draft.py", tags=["agents"],
              response_class=PlainTextResponse)
-    def proposal_draft(proposal_id: int, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def proposal_draft(proposal_id: int, project: Project = Depends(get_project), session: Session = SessionDep):
         row = _get_proposal(session, project, proposal_id)
         code = (row.payload or {}).get("code")
         if row.kind != "test-stub" or not code:
@@ -581,11 +594,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- coverage / quality / consistency
     @app.get("/api/projects/{project_id}/coverage", response_model=s.CoverageOut, tags=["assurance"])
-    def coverage(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def coverage(project: Project = Depends(get_project), session: Session = SessionDep):
         return coverage_report(_require_ingested(session, project).store).as_dict()
 
     @app.get("/api/projects/{project_id}/quality", response_model=list[s.QualityOut], tags=["assurance"])
-    def quality_list(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def quality_list(project: Project = Depends(get_project), session: Session = SessionDep):
         _require_ingested(session, project)
         current = {(r.requirement_id, r.version): r for r in repo_db.requirement_rows(session, project.id, current_only=True)}
         rows = session.scalars(select(QualityAssessmentRow).where(QualityAssessmentRow.project_id == project.id))
@@ -601,7 +614,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return sorted(out, key=lambda x: (x.score, x.requirement_id))
 
     @app.get("/api/projects/{project_id}/consistency", response_model=s.ConsistencyOut, tags=["assurance"])
-    def consistency(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def consistency(project: Project = Depends(get_project), session: Session = SessionDep):
         _require_ingested(session, project)
         rows = session.scalars(select(FindingRow).where(
             FindingRow.project_id == project.id, FindingRow.active.is_(True),
@@ -618,7 +631,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.post("/api/projects/{project_id}/requirements/{requirement_id}/edits", response_model=s.ChangeRequestDetail,
               status_code=201, tags=["governance"])
     def edit_requirement(requirement_id: str, body: s.RequirementEdit, request: Request,
-                         project: Project = Depends(get_project), session: Session = Depends(get_session)):
+                         project: Project = Depends(get_project), session: Session = SessionDep):
         current = session.scalars(select(RequirementVersionRow).where(
             RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
             RequirementVersionRow.is_current.is_(True))).first()
@@ -632,8 +645,10 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         if same_text and same_criteria:
             raise HTTPException(422, "Nothing changed")
         try:
-            row = edit_requirement_db(session, project, requirement_id, body.statement, body.criteria, body.reason,
-                                      body.actor)
+            with request.app.state.jobs.guard(project.id, "change-request", requirement_id, body.actor):
+                row = edit_requirement_db(session, project, requirement_id, body.statement, body.criteria, body.reason,
+                                          body.actor)
+                session.commit()
         except ChangeRequestConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except (ChangeRequestError, ValueError) as exc:
@@ -645,7 +660,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.post("/api/projects/{project_id}/requirements/{requirement_id}/approvals", response_model=s.ApprovalOut,
               status_code=201, tags=["governance"])
     def approve(requirement_id: str, body: s.ApprovalIn, request: Request, project: Project = Depends(get_project),
-                session: Session = Depends(get_session)):
+                session: Session = SessionDep):
         row = session.scalars(select(RequirementVersionRow).where(
             RequirementVersionRow.project_id == project.id, RequirementVersionRow.requirement_id == requirement_id,
             RequirementVersionRow.is_current.is_(True))).first()
@@ -659,18 +674,18 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return _approval_out(a, row.content_hash)
 
     @app.get("/api/projects/{project_id}/approvals", response_model=list[s.ApprovalOut], tags=["governance"])
-    def list_approvals(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_approvals(project: Project = Depends(get_project), session: Session = SessionDep):
         current = {r.requirement_id: r.content_hash for r in repo_db.requirement_rows(session, project.id, current_only=True)}
         return [_approval_out(a, current.get(a.artifact_id)) for a in reversed(repo_db.approvals_for(session, project.id))]
 
     # ---- change requests, impact and HVE change packages
     @app.get("/api/projects/{project_id}/change-requests/available", response_model=list[s.AvailableChangeRequest],
              tags=["change"])
-    def change_requests_available(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def change_requests_available(project: Project = Depends(get_project), session: Session = SessionDep):
         return available_change_requests(session, project)
 
     @app.get("/api/projects/{project_id}/change-requests", response_model=list[s.ChangeRequestOut], tags=["change"])
-    def change_requests(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def change_requests(project: Project = Depends(get_project), session: Session = SessionDep):
         rows = session.scalars(select(ChangeRequestRow).where(ChangeRequestRow.project_id == project.id)
                                .order_by(ChangeRequestRow.id.desc()))
         return [_cr_out(session, r) for r in rows]
@@ -678,9 +693,11 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.post("/api/projects/{project_id}/change-requests", response_model=s.ChangeRequestDetail, status_code=201,
               tags=["change"])
     def apply_cr(body: s.ApplyChangeRequest, request: Request, project: Project = Depends(get_project),
-                 session: Session = Depends(get_session)):
+                 session: Session = SessionDep):
         try:
-            row = apply_change_request_db(session, project, body.path, body.actor, body.provider)
+            with request.app.state.jobs.guard(project.id, "change-request", body.path, body.actor):
+                row = apply_change_request_db(session, project, body.path, body.actor, body.provider)
+                session.commit()
         except ChangeRequestConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except (PathNotAllowed, ChangeRequestError, ValueError, KeyError) as exc:
@@ -698,13 +715,13 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
     @app.get("/api/projects/{project_id}/change-requests/{cr_id}", response_model=s.ChangeRequestDetail,
              tags=["change"])
     def change_request_detail(cr_id: str, project: Project = Depends(get_project),
-                              session: Session = Depends(get_session)):
+                              session: Session = SessionDep):
         return _cr_detail(session, project, _get_cr(session, project, cr_id))
 
     @app.patch("/api/projects/{project_id}/change-requests/{cr_id}/impact/{item_id}", response_model=s.ImpactItemOut,
                tags=["change"])
     def decide_impact(cr_id: str, item_id: int, body: s.ImpactDecision, project: Project = Depends(get_project),
-                      session: Session = Depends(get_session)):
+                      session: Session = SessionDep):
         cr = _get_cr(session, project, cr_id)
         item = session.get(ImpactItemRow, item_id)
         if item is None or item.change_request_id != cr.id:
@@ -719,59 +736,73 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
         return _impact_out(item)
 
     @app.get("/api/projects/{project_id}/change-requests/{cr_id}/package", tags=["change"])
-    def package_json(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def package_json(cr_id: str, project: Project = Depends(get_project), session: Session = SessionDep):
         pkg = _package(session, _get_cr(session, project, cr_id))
         return JSONResponse(pkg.payload, headers={"Content-Disposition": f'attachment; filename="{cr_id}-package.json"'})
 
     @app.get("/api/projects/{project_id}/change-requests/{cr_id}/package.md", tags=["change"],
              response_class=PlainTextResponse)
-    def package_markdown(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def package_markdown(cr_id: str, project: Project = Depends(get_project), session: Session = SessionDep):
         pkg = _package(session, _get_cr(session, project, cr_id))
         return PlainTextResponse(pkg.markdown, media_type="text/markdown",
                                  headers={"Content-Disposition": f'attachment; filename="{cr_id}-package.md"'})
 
     # ---- HVE orchestration: hand the package to HVE Core, follow its RPI work, check closure
     @app.get("/api/projects/{project_id}/handoffs", response_model=list[s.HandoffOut], tags=["orchestration"])
-    def list_handoffs(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_handoffs(request: Request, project: Project = Depends(get_project), session: Session = SessionDep):
         rows = session.scalars(select(HandoffRow).where(HandoffRow.project_id == project.id).order_by(HandoffRow.id.desc()))
-        return [_handoff_out(session.get(ChangeRequestRow, h.change_request_id), h) for h in rows]
+        return [_handoff_out(session.get(ChangeRequestRow, h.change_request_id), h, request.app.state.jobs) for h in rows]
 
     @app.get("/api/projects/{project_id}/change-requests/{cr_id}/handoff", response_model=s.HandoffOut | None,
              tags=["orchestration"])
-    def get_handoff(cr_id: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def get_handoff(cr_id: str, request: Request, project: Project = Depends(get_project),
+                    session: Session = SessionDep):
         cr = _get_cr(session, project, cr_id)
         h = handoffs.get_handoff(session, project, cr)
-        return _handoff_out(cr, h) if h else None
+        return _handoff_out(cr, h, request.app.state.jobs) if h else None
 
     @app.post("/api/projects/{project_id}/change-requests/{cr_id}/handoff", response_model=s.HandoffOut,
               status_code=201, tags=["orchestration"])
-    def create_handoff(cr_id: str, body: s.HandoffIn, project: Project = Depends(get_project),
-                       session: Session = Depends(get_session)):
+    def create_handoff(cr_id: str, body: s.HandoffIn, request: Request, project: Project = Depends(get_project),
+                       session: Session = SessionDep):
         cr = _get_cr(session, project, cr_id)
         try:
-            h = handoffs.hand_off(session, project, cr, body.actor)
+            with request.app.state.jobs.guard(project.id, "change-request", cr_id, body.actor):
+                h = handoffs.hand_off(session, project, cr, body.actor)
+                session.commit()
         except ChangeRequestConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except (PathNotAllowed, OSError) as exc:
             raise HTTPException(422, str(exc)) from exc
-        return _handoff_out(cr, h)
+        return _handoff_out(cr, h, request.app.state.jobs)
 
     @app.post("/api/projects/{project_id}/change-requests/{cr_id}/handoff/check", response_model=s.HandoffOut,
-              tags=["orchestration"])
+              status_code=202, tags=["orchestration"])
     def closure_check(cr_id: str, body: s.ClosureCheckIn, request: Request, project: Project = Depends(get_project),
-                      session: Session = Depends(get_session)):
+                      session: Session = SessionDep):
+        """Start the closure check in the background and return at once (``check_running``: true).
+
+        It re-ingests with the project's AI provider, which can take many minutes; poll the handoff until
+        ``check_running`` is false, then read ``verdict`` and ``checks`` (or ``check_error``)."""
         cr = _get_cr(session, project, cr_id)
         h = handoffs.get_handoff(session, project, cr)
         if h is None:
             raise HTTPException(409, f"{cr_id} has not been handed off to HVE Core yet")
-        try:
-            h = handoffs.check_closure(session, project, cr, h, body.actor, body.provider)
-        except ChangeRequestConflict as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except (PathNotAllowed, FileNotFoundError, ValueError) as exc:
-            raise HTTPException(422, str(exc)) from exc
-        request.app.state.graph.sync(session, project.id)
-        return _handoff_out(cr, h)
+        jobs: ProjectJobs = request.app.state.jobs
+        job = jobs.acquire(project.id, "closure-check", cr_id, body.actor)   # ProjectBusy -> 409
+        db, graph = request.app.state.db, request.app.state.graph
+        project_id, actor, provider = project.id, body.actor, body.provider
+
+        def work() -> None:
+            with db.session() as bg:
+                p = bg.get(Project, project_id)
+                c = _get_cr(bg, p, cr_id)
+                handoffs.check_closure(bg, p, c, handoffs.get_handoff(bg, p, c), actor, provider)
+                bg.commit()
+                graph.sync(bg, project_id)
+
+        jobs.start(job, work, public_errors=(ChangeRequestConflict, PathNotAllowed, FileNotFoundError, ValueError))
+        return _handoff_out(cr, h, jobs)
 
     # ---- evaluation (step 15: development and held-out datasets)
     @app.get("/api/evaluation", response_model=list[s.EvaluationDatasetOut], tags=["evaluation"])
@@ -800,7 +831,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     # ---- findings / audit
     @app.get("/api/projects/{project_id}/findings", response_model=list[s.FindingOut], tags=["assurance"])
-    def list_findings(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    def list_findings(project: Project = Depends(get_project), session: Session = SessionDep):
         rows = session.scalars(select(FindingRow).where(FindingRow.project_id == project.id,
                                                         FindingRow.active.is_(True)).order_by(FindingRow.id))
         return [s.FindingOut(id=r.id, finding_id=r.finding_id, kind=r.kind, message=r.message, severity=r.severity,
@@ -808,7 +839,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.patch("/api/projects/{project_id}/findings/{finding_row_id}", response_model=s.FindingOut, tags=["review"])
     def decide_finding(finding_row_id: int, body: s.FindingDecision, request: Request,
-                       project: Project = Depends(get_project), session: Session = Depends(get_session)):
+                       project: Project = Depends(get_project), session: Session = SessionDep):
         from hve_assurance.db.models import FindingRow as _FindingRow
 
         row = session.get(_FindingRow, finding_row_id)
@@ -826,7 +857,7 @@ def _routes(app: FastAPI) -> None:  # noqa: C901 - route table
 
     @app.get("/api/projects/{project_id}/audit", response_model=list[s.AuditOut], tags=["review"])
     def audit_log(limit: int = Query(200, ge=1, le=1000), project: Project = Depends(get_project),
-                  session: Session = Depends(get_session)):
+                  session: Session = SessionDep):
         rows = session.scalars(select(AuditLog).where(AuditLog.project_id == project.id)
                                .order_by(AuditLog.id.desc()).limit(limit))
         return [s.AuditOut(id=r.id, at=r.at.isoformat(), actor=r.actor, action=r.action, target_type=r.target_type,
@@ -890,8 +921,13 @@ def _cr_out(session: Session, r: ChangeRequestRow, items: list[ImpactItemRow] | 
         counts=dict(Counter(i.category for i in items)), decided=sum(1 for i in items if i.status != "proposed"))
 
 
-def _handoff_out(cr: ChangeRequestRow, h: HandoffRow) -> s.HandoffOut:
+def _handoff_out(cr: ChangeRequestRow, h: HandoffRow, jobs: ProjectJobs | None = None) -> s.HandoffOut:
+    job = jobs.running(h.project_id) if jobs else None
+    checking = job is not None and job.kind == "closure-check" and job.subject == cr.cr_id
     return s.HandoffOut(
+        check_running=checking, check_started_at=job.started_at.isoformat() if checking else None,
+        check_started_by=job.actor if checking else None,
+        check_error=None if checking or jobs is None else jobs.last_error(h.project_id, cr.cr_id),
         cr_id=cr.cr_id, requirement_id=cr.requirement_id, to_version=cr.to_version, workspace=h.workspace,
         handoff_paths=h.handoff_paths or [], base_commit=h.base_commit, stage=h.stage, verdict=h.verdict,
         progress=h.progress or {}, checks=[s.ClosureCheckOut(**c) for c in (h.checks or [])], created_by=h.created_by,

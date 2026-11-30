@@ -54,7 +54,10 @@ services:
       AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
       AZURE_OPENAI_DEPLOYMENT: ${AZURE_OPENAI_DEPLOYMENT:-}
       AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
+    volumes:
+      - hve_workspace:/app/build/hve_workspace   # HVE Core workspaces survive a rebuild
 
 volumes:
   pg_data:
   neo4j_data:
+  hve_workspace:

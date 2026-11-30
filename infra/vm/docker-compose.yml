@@ -93,3 +93,6 @@ services:
       AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+    volumes:
+      # HVE Core workspaces (handoff clones) must survive a redeploy: projects point at them (project.repo_path)
+      - /data/hve_workspace:/app/build/hve_workspace

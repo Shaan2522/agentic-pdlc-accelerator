@@ -157,7 +157,8 @@ def install_script(env_file: str) -> str:
              "test -f /var/lib/hve-bootstrap-done || cloud-init status --wait >/dev/null || true",
              "test -f /var/lib/hve-bootstrap-done || { echo 'cloud-init bootstrap not finished'; exit 1; }",
              "mountpoint -q /data || { echo '/data is not mounted'; exit 1; }",
-             "mkdir -p /opt/hve /data/postgres /data/neo4j /data/caddy"]
+             "mkdir -p /opt/hve /data/postgres /data/neo4j /data/caddy /data/hve_workspace",
+             "chown 10001:10001 /data/hve_workspace   # the app container runs as uid 10001 (Dockerfile)"]
     files = {**{dst: (INFRA / src).read_text(encoding="utf-8").replace("\r\n", "\n")
                 for src, dst in STACK_FILES.items()}, "/opt/hve/hve.env": env_file}
     for dst, content in files.items():

@@ -42,6 +42,7 @@ HVE Assurance is an assurance layer that sits on top of Microsoft HVE Core. It c
 
 ## HVE orchestrator (`hve_orchestrator.py`, `api/handoff_service.py`)
 - Deterministic, no LLM. It hands the change package to HVE Core, follows the RPI artifacts that reference the CR ID, re-ingests, and checks the definition of done (`hve_handoffs`, migration 0008). It never implements, approves or clears evidence.
+- The closure check API (`POST …/handoff/check`) returns 202 and runs in a background thread (`api/jobs.py`); the UI polls `check_running`. Only one ingestion, change request, handoff or closure check runs per project at a time (409 otherwise).
 - Handoff file: `.copilot-tracking/handoff/YYYY-MM-DD/<cr>-change-package.{md,json}` (ignored by the RPI parser and the code scanner).
 - Projects on the bundled sample get a git clone under `build/hve_workspace/<project>-<id>` (`HVE_WORKSPACE_DIR`), which becomes `project.repo_path`. Never hand off into `data/` or `build/kyc_poc_repo`.
 - HVE Core itself is **simulated** by `scripts/hve_core_simulator.py` with the prepared set in `data/kyc_poc/hve_simulation/CR-002/`. Keep it labelled as a simulation everywhere.
@@ -137,6 +138,7 @@ Markers: `<!-- rpi:phase id=P01 -->`, `<!-- rpi:task id=P01-T01 -->`, `<!-- rpi:
 - **Secrets.** They live only in Key Vault. The VM reads them with its managed identity into `/run/hve/secrets.env` (tmpfs). Never write secrets to `hve.env`, cloud-init, Bicep outputs, run-command scripts or console output.
   - PostgreSQL and Neo4j passwords must stay stable once the data disk is initialised. The deploy script reuses them from Key Vault.
 - **Networking.** The NSG allows only 80 and 443. Administer the VM with `az vm run-command`; never open port 22.
+- **HVE workspaces persist.** The app container bind-mounts `/data/hve_workspace` (owned by uid 10001) at `/app/build/hve_workspace`; projects point at their clone there (`project.repo_path`), so a redeploy must not lose it.
 - **Nightly shutdown.** The VM deallocates itself at 22:00 IST via cron and its managed identity (Virtual Machine Contributor on itself only).
 - **First-boot setup.** `customData` (`infra/cloud-init.yaml`) cannot change on an existing VM. Put stack changes in `infra/vm/`, which the deploy script installs on every run.
 - **Run-command uses `/bin/sh`.** `run_on_vm` therefore re-executes the script under bash.

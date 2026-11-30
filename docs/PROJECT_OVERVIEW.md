@@ -573,9 +573,11 @@ The evaluation script is `python eval/evaluate.py --llm offline|groq|azure [--da
 | Review | `GET …/links`; `PATCH …/links/{link_id}` (confirm, reject or reset; 409 on confirming a stale link); `PATCH …/findings/{id}`; `GET …/audit` |
 | Governance | `GET …/approvals`; `POST …/requirements/{rid}/approvals`; `POST …/requirements/{rid}/edits` (creates a new version) |
 | Change | `GET …/change-requests`; `GET …/change-requests/available`; `POST …/change-requests` (apply); `GET …/change-requests/{cr}`; `PATCH …/change-requests/{cr}/impact/{item}`; `GET …/package`; `GET …/package.md` |
-| Orchestration | `GET …/handoffs`; `GET`/`POST …/change-requests/{cr}/handoff`; `POST …/handoff/check` |
+| Orchestration | `GET …/handoffs`; `GET`/`POST …/change-requests/{cr}/handoff`; `POST …/handoff/check` (202: the check runs in the background; poll the handoff until `check_running` is false, then read `verdict` or `check_error`) |
 | Agents | `GET …/agent-runs`; `GET …/agent-runs/{run}`; `GET …/agent-proposals`; `PATCH …/agent-proposals/{id}`; `GET …/agent-proposals/{id}/draft.py` |
 | Evaluation | `GET /api/evaluation` (datasets with first-run and latest results); `POST /api/evaluation/runs` (offline evaluation of a named dataset; LLM providers run from the CLI only) |
+
+**One long write per project.** Ingestion, applying or editing a change, handing off and the closure check each hold the project's slot (`api/jobs.py`). A second one while the first runs gets **409** with who started what and when, instead of colliding on unique keys. The state is in process memory, which fits the single `hve-assurance serve` process.
 
 `…` stands for `/api/projects/{project_id}`. The default project is `KYC-POC`, pointing at `data/kyc_poc` (`api/service.py`, `DEFAULT_PROJECT`).
 

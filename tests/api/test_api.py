@@ -14,6 +14,7 @@ from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from hve_assurance.api import handoff_service as handoffs_service
 from hve_assurance.api.app import create_app
 from hve_assurance.config import REPO_ROOT
 from hve_assurance.db.models import Base
@@ -619,6 +620,23 @@ def _simulate(workspace, leave_out=()):
     return simulate(workspace, "CR-002", REPO_ROOT / "data" / "kyc_poc", set(leave_out))
 
 
+def _check(c, actor="rm.lead", cr="CR-002", timeout=120):
+    """Start the background closure check and wait for it, as the UI does."""
+    import time
+
+    r = c.post(f"{P}/change-requests/{cr}/handoff/check", json={"actor": actor})
+    assert r.status_code == 202, r.text
+    assert r.json()["check_running"] is True
+    deadline = time.monotonic() + timeout
+    while True:
+        h = c.get(f"{P}/change-requests/{cr}/handoff").json()
+        if not h["check_running"]:
+            assert h["check_error"] is None, h["check_error"]
+            return h
+        assert time.monotonic() < deadline, "closure check did not finish"
+        time.sleep(0.2)
+
+
 def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
     c = ingested
     assert _approve(c, "REQ-014", 1).status_code == 201
@@ -644,14 +662,14 @@ def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
     assert c.post(f"{P}/change-requests/CR-002/handoff", json={"actor": "rm.lead"}).status_code == 409
 
     # before HVE Core has done anything: open, with the reasons
-    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    h = _check(c)
     status = {x["id"]: x["status"] for x in h["checks"]}
     assert h["verdict"] == "open" and h["stage"] == "handed-off"
     assert status["rpi"] == status["contradictions"] == status["files"] == "fail" and status["approval"] == "human"
 
     # simulated HVE Core leaves one confirmed document out: the closure check catches it
     _simulate(ws, leave_out={"docs/support-macros.md"})
-    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    h = _check(c)
     checks = {x["id"]: x for x in h["checks"]}
     assert h["stage"] == "review" and h["verdict"] == "open"
     assert checks["rpi"]["status"] == checks["criteria"]["status"] == checks["contradictions"]["status"] == "pass"
@@ -660,7 +678,7 @@ def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
 
     # the rest of the work; humans resolve what only they may: the superseded task link and the v2 approval
     _simulate(ws)
-    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    h = _check(c)
     assert {x["id"] for x in h["checks"] if x["blocking"] and x["status"] != "pass"} == {"stale", "approval"}
     stale = [l for l in c.get(f"{P}/links").json() if l["status"] == "stale"]
     assert [l["dst_key"] for l in stale] == ["TASK:HVE-TASK-007"]
@@ -668,16 +686,61 @@ def test_hve_orchestrator_hands_off_and_checks_closure(ingested, hve_workspace):
     assert c.patch(f"{P}/links/{stale[0]['id']}", json={"decision": "reject", "actor": "qa.lead",
                                                          "comment": "Implemented v1; superseded by HVE-TASK-009"}).status_code == 200
     assert c.patch(f"{P}/links/{stale[0]['id']}", json={"decision": "confirm", "actor": "qa.lead"}).status_code == 409
-    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    h = _check(c)
     assert h["verdict"] == "awaiting-human"                    # only the approval is left, and only a person gives it
     assert _approve(c, "REQ-014", 2).status_code == 201
-    h = c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).json()
+    h = _check(c)
     assert h["verdict"] == "closed", h["checks"]
     rtm = {r["requirement_id"]: r for r in c.get(f"{P}/rtm").json()}
     assert rtm["REQ-014"]["assurance_status"] == "green"
     assert c.get(f"{P}/handoffs").json()[0]["verdict"] == "closed"
     actions = [a["action"] for a in c.get(f"{P}/audit").json()]
     assert {"repository-workspace-created", "hve-handoff", "hve-closure-check", "link-reject"} <= set(actions)
+
+
+def test_one_long_write_per_project_at_a_time(ingested, hve_workspace):
+    """A second ingestion, change request or closure check while one runs gets 409, not a duplicate-key 500."""
+    c = ingested
+    c.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    assert c.post(f"{P}/change-requests/CR-002/handoff", json={"actor": "rm.lead"}).status_code == 201
+    jobs = c.app.state.jobs
+    job = jobs.acquire("KYC-POC", "closure-check", "CR-002", "rm.lead")
+    try:
+        h = c.get(f"{P}/change-requests/CR-002/handoff").json()
+        assert h["check_running"] is True and h["check_started_by"] == "rm.lead"
+        assert c.get(f"{P}/handoffs").json()[0]["check_running"] is True
+        for method, url, body in [("post", f"{P}/runs", {"provider": "offline"}),
+                                  ("post", f"{P}/change-requests/CR-002/handoff/check", {"actor": "qa.lead"})]:
+            r = getattr(c, method)(url, json=body)
+            assert r.status_code == 409, r.text
+            assert "already running" in r.json()["detail"] and "rm.lead" in r.json()["detail"]
+    finally:
+        jobs.release(job)
+    assert c.get(f"{P}/change-requests/CR-002/handoff").json()["check_running"] is False
+    assert c.post(f"{P}/runs", json={"provider": "offline"}).status_code == 201       # free again
+
+
+def test_background_closure_check_reports_a_failure(ingested, hve_workspace, monkeypatch):
+    c = ingested
+    c.post(f"{P}/change-requests", json={"path": "change_requests/CR-002.md", "actor": "pat.po"})
+    assert c.post(f"{P}/change-requests/CR-002/handoff", json={"actor": "rm.lead"}).status_code == 201
+
+    def boom(*_a, **_k):
+        raise RuntimeError("internal detail that must not reach the page")
+    monkeypatch.setattr(handoffs_service, "check_closure", boom)
+    assert c.post(f"{P}/change-requests/CR-002/handoff/check", json={"actor": "rm.lead"}).status_code == 202
+    import time
+
+    for _ in range(100):
+        h = c.get(f"{P}/change-requests/CR-002/handoff").json()
+        if not h["check_running"]:
+            break
+        time.sleep(0.1)
+    assert h["check_running"] is False and h["verdict"] is None
+    assert "RuntimeError" in h["check_error"] and "internal detail" not in h["check_error"]
+    monkeypatch.undo()
+    h = _check(c)                                    # a later successful check clears the error
+    assert h["verdict"] == "open" and h["check_error"] is None
 
 
 def test_updating_the_brd_after_a_change_clears_source_outdated(client):

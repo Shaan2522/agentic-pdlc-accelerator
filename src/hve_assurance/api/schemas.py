@@ -623,6 +623,10 @@ class HandoffOut(BaseModel):
     created_at: str
     checked_by: str | None
     checked_at: str | None
+    check_running: bool = Field(False, description="A closure check is running in the background; poll until false")
+    check_started_at: str | None = None
+    check_started_by: str | None = None
+    check_error: str | None = Field(None, description="Why the last background closure check failed, if it did")
     simulator_command: str = Field(description="Demo only: the command that plays HVE Core's part (simulated)")
 
 

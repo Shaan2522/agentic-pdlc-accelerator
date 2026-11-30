@@ -11,6 +11,7 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { api, type ClosureCheck, type Handoff } from "../api/client";
 import { useProject } from "../project";
 
@@ -82,11 +83,27 @@ function CheckRow({ c }: { c: ClosureCheck }) {
 export function HandoffPanel({ crId, actor }: { crId: string; actor: string }) {
   const { projectId } = useProject();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["handoff", projectId, crId], queryFn: () => api.handoff(projectId!, crId), enabled: !!projectId });
+  // The closure check runs in the background on the server (it re-ingests, which can take many minutes with a
+  // rate-limited AI provider): poll while it runs, then refresh everything it may have changed.
+  const q = useQuery({
+    queryKey: ["handoff", projectId, crId],
+    queryFn: () => api.handoff(projectId!, crId),
+    enabled: !!projectId,
+    refetchInterval: (query) => (query.state.data?.check_running ? 4000 : false),
+  });
   const refresh = () => qc.invalidateQueries();
   const handOff = useMutation({ mutationFn: () => api.handOff(projectId!, crId, actor.trim()), onSuccess: refresh });
-  const check = useMutation({ mutationFn: () => api.closureCheck(projectId!, crId, actor.trim()), onSuccess: refresh });
+  const check = useMutation({
+    mutationFn: () => api.closureCheck(projectId!, crId, actor.trim()),
+    onSuccess: (data) => qc.setQueryData(["handoff", projectId, crId], data),
+  });
   const h = q.data;
+  const running = !!h?.check_running;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) qc.invalidateQueries();
+    wasRunning.current = running;
+  }, [running, qc]);
   const noActor = actor.trim().length < 2;
   const error = handOff.error ?? check.error;
 
@@ -106,14 +123,30 @@ export function HandoffPanel({ crId, actor }: { crId: string; actor: string }) {
             <FlowArrow size={16} aria-hidden /> {handOff.isPending ? "Handing off…" : "Hand off to HVE Core"}
           </button>
         ) : (
-          <button className="btn-secondary" disabled={noActor || check.isPending} onClick={() => check.mutate()}>
-            <ArrowsClockwise size={16} aria-hidden className={check.isPending ? "motion-safe:animate-spin" : ""} />
-            {check.isPending ? "Re-ingesting and checking…" : "Run closure check"}
+          <button className="btn-secondary" disabled={noActor || check.isPending || running} onClick={() => check.mutate()}>
+            <ArrowsClockwise size={16} aria-hidden className={check.isPending || running ? "motion-safe:animate-spin" : ""} />
+            {check.isPending || running ? "Re-ingesting and checking…" : "Run closure check"}
           </button>
         )}
       </div>
-      {noActor && <p className="mt-2 text-xs text-muted-foreground">Enter your name as reviewer above; every handoff and check is written to the audit log.</p>}
+      {noActor && !running && <p className="mt-2 text-xs text-muted-foreground">Enter your name as reviewer above; every handoff and check is written to the audit log.</p>}
+      {running && h && (
+        <p role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm">
+          <Info size={18} aria-hidden className="mt-0.5 shrink-0" />
+          <span>
+            Closure check running since {h.check_started_at && new Date(h.check_started_at).toLocaleTimeString()}
+            {h.check_started_by && <> (started by {h.check_started_by})</>}. It re-ingests the repository with the project's AI
+            provider: about a minute with Azure, up to about 15 minutes with Groq. It keeps running on the server if you leave this
+            page; the result appears here when it is done.
+          </span>
+        </p>
+      )}
       {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{String(error)}</p>}
+      {!running && h?.check_error && (
+        <p role="alert" className="mt-2 flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
+          <XCircle size={18} weight="fill" aria-hidden className="mt-0.5 shrink-0" /> Last closure check failed: {h.check_error}
+        </p>
+      )}
 
       {h && (
         <div className="mt-4 grid gap-4">

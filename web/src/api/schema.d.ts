@@ -527,7 +527,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Closure Check */
+        /**
+         * Closure Check
+         * @description Start the closure check in the background and return at once (``check_running``: true).
+         *
+         *     It re-ingests with the project's AI provider, which can take many minutes; poll the handoff until
+         *     ``check_running`` is false, then read ``verdict`` and ``checks`` (or ``check_error``).
+         */
         post: operations["closure_check_api_projects__project_id__change_requests__cr_id__handoff_check_post"];
         delete?: never;
         options?: never;
@@ -1359,6 +1365,21 @@ export interface components {
             checked_by: string | null;
             /** Checked At */
             checked_at: string | null;
+            /**
+             * Check Running
+             * @description A closure check is running in the background; poll until false
+             * @default false
+             */
+            check_running: boolean;
+            /** Check Started At */
+            check_started_at?: string | null;
+            /** Check Started By */
+            check_started_by?: string | null;
+            /**
+             * Check Error
+             * @description Why the last background closure check failed, if it did
+             */
+            check_error?: string | null;
             /**
              * Simulator Command
              * @description Demo only: the command that plays HVE Core's part (simulated)
@@ -3038,7 +3059,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

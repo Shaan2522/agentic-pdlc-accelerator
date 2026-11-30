@@ -23,7 +23,7 @@ COPY eval/ eval/
 COPY --from=web /web/dist web/dist
 # sample repository with git history + fresh JUnit results (build/ is not copied from the host)
 RUN python scripts/build_sample_repo.py --all
-RUN useradd --create-home --uid 10001 hve && chown -R hve /app
+RUN mkdir -p build/hve_workspace && useradd --create-home --uid 10001 hve && chown -R hve /app
 USER hve
 EXPOSE 8000
 ENV HVE_HOST=0.0.0.0 HVE_PORT=8000

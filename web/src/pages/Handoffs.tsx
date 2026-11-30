@@ -1,4 +1,4 @@
-import { ArrowRight, FlowArrow, Info } from "@phosphor-icons/react";
+import { ArrowRight, ArrowsClockwise, FlowArrow, Info } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -9,7 +9,12 @@ import { useProject } from "../project";
 
 export default function Handoffs() {
   const { projectId } = useProject();
-  const q = useQuery({ queryKey: ["handoffs", projectId], queryFn: () => api.handoffs(projectId!), enabled: !!projectId });
+  const q = useQuery({
+    queryKey: ["handoffs", projectId],
+    queryFn: () => api.handoffs(projectId!),
+    enabled: !!projectId,
+    refetchInterval: (query) => (query.state.data?.some((h) => h.check_running) ? 5000 : false),
+  });
   return (
     <QueryState isLoading={q.isLoading} error={q.error}>
       <PageHeader
@@ -39,7 +44,11 @@ export default function Handoffs() {
                     <FlowArrow size={18} aria-hidden /> {h.cr_id}
                     <span className="text-sm font-normal text-muted-foreground">{h.requirement_id} v{h.to_version}</span>
                   </h2>
-                  {v && VI ? (
+                  {h.check_running ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs font-semibold">
+                      <ArrowsClockwise size={14} aria-hidden className="motion-safe:animate-spin" /> Closure check running
+                    </span>
+                  ) : v && VI ? (
                     <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold ${v.cls}`}>
                       <VI size={14} weight="fill" aria-hidden /> {v.label}
                     </span>

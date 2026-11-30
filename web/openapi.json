@@ -1767,6 +1767,7 @@
           "orchestration"
         ],
         "summary": "Closure Check",
+        "description": "Start the closure check in the background and return at once (``check_running``: true).\n\nIt re-ingests with the project's AI provider, which can take many minutes; poll the handoff until\n``check_running`` is false, then read ``verdict`` and ``checks`` (or ``check_error``).",
         "operationId": "closure_check_api_projects__project_id__change_requests__cr_id__handoff_check_post",
         "parameters": [
           {
@@ -1799,7 +1800,7 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -4306,6 +4307,46 @@
               }
             ],
             "title": "Checked At"
+          },
+          "check_running": {
+            "type": "boolean",
+            "title": "Check Running",
+            "description": "A closure check is running in the background; poll until false",
+            "default": false
+          },
+          "check_started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Started At"
+          },
+          "check_started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Started By"
+          },
+          "check_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Error",
+            "description": "Why the last background closure check failed, if it did"
           },
           "simulator_command": {
             "type": "string",
